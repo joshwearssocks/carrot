@@ -1,0 +1,100 @@
+//! Transport abstraction used by the benchmark application.
+//!
+//! The benchmark operates on encoded Carrot frames, while the UDP adapter
+//! handles multicast, batching, and datagram timestamps. Other transports can
+//! implement this trait without changing the benchmark state machines.
+
+use carrot_core::frame::Frame;
+use carrot_core::transport::ReceivedDatagram;
+use carrot_udp::UdpTransport;
+use std::time::Duration;
+
+pub struct ReceivedFrames<'frames, 'payload> {
+    pub frames: &'frames [Frame<'payload>],
+    pub rx_ns: u64,
+}
+
+pub trait BenchTransport {
+    fn max_payload(&self) -> usize;
+
+    fn receive_datagram<'a>(
+        &self,
+        wire: &'a mut [u8],
+    ) -> Result<Option<ReceivedDatagram<'a>>, String>;
+
+    fn decode_datagram<'frames, 'payload>(
+        &self,
+        bytes: &'payload [u8],
+        frames_out: &'frames mut [Frame<'payload>],
+    ) -> Result<ReceivedFrames<'frames, 'payload>, String>;
+
+    fn send_frames<'a>(&self, frames: &[Frame<'a>], out: &mut [u8]) -> Result<usize, String>;
+
+    fn recv_frames<'frames, 'payload>(
+        &self,
+        frames_out: &'frames mut [Frame<'payload>],
+        wire_out: &'payload mut [u8],
+    ) -> Result<Option<ReceivedFrames<'frames, 'payload>>, String>;
+
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> Result<(), String>;
+
+    fn set_nonblocking(&self, nonblocking: bool) -> Result<(), String>;
+}
+
+impl BenchTransport for UdpTransport {
+    fn max_payload(&self) -> usize {
+        UdpTransport::max_payload(self)
+    }
+
+    fn receive_datagram<'a>(
+        &self,
+        wire: &'a mut [u8],
+    ) -> Result<Option<ReceivedDatagram<'a>>, String> {
+        UdpTransport::receive_datagram(self, wire).map_err(|error| error.to_string())
+    }
+
+    fn decode_datagram<'frames, 'payload>(
+        &self,
+        bytes: &'payload [u8],
+        frames_out: &'frames mut [Frame<'payload>],
+    ) -> Result<ReceivedFrames<'frames, 'payload>, String> {
+        let decoded = carrot_core::codec::decode_datagram_into(
+            bytes,
+            self.batch_enabled(),
+            self.max_payload(),
+            frames_out,
+        )
+        .map_err(|error| format!("{error:?}"))?;
+        Ok(ReceivedFrames {
+            frames: decoded.frames,
+            rx_ns: 0,
+        })
+    }
+
+    fn send_frames<'a>(&self, frames: &[Frame<'a>], out: &mut [u8]) -> Result<usize, String> {
+        UdpTransport::send_frames(self, frames, out).map_err(|error| error.to_string())
+    }
+
+    fn recv_frames<'frames, 'payload>(
+        &self,
+        frames_out: &'frames mut [Frame<'payload>],
+        wire_out: &'payload mut [u8],
+    ) -> Result<Option<ReceivedFrames<'frames, 'payload>>, String> {
+        UdpTransport::recv_frames(self, frames_out, wire_out)
+            .map(|received| {
+                received.map(|received| ReceivedFrames {
+                    frames: received.frames,
+                    rx_ns: received.rx_ns,
+                })
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> Result<(), String> {
+        UdpTransport::set_read_timeout(self, timeout).map_err(|error| error.to_string())
+    }
+
+    fn set_nonblocking(&self, nonblocking: bool) -> Result<(), String> {
+        UdpTransport::set_nonblocking(self, nonblocking).map_err(|error| error.to_string())
+    }
+}

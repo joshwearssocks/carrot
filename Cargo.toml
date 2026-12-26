@@ -1,0 +1,13 @@
+[workspace]
+members = [
+    "crates/carrot-core",
+    "crates/carrot-udp",
+    "crates/carrot-conformance",
+    "crates/carrot-bench",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "MIT"

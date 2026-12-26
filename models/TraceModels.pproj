@@ -1,0 +1,14 @@
+<Project>
+  <ProjectName>TraceModels</ProjectName>
+  <InputFiles>
+    <PFile>./PSrc/</PFile>
+    <PFile>./PSpec/</PFile>
+    <PFile>./PTst/TestDriver.p</PFile>
+    <PFile>./PTst/FeatureDrivers.p</PFile>
+    <PFile>./PTst/FaultDrivers.p</PFile>
+    <PFile>./PTst/MoreDrivers.p</PFile>
+    <PFile>./PTst/ManyDrivers.p</PFile>
+    <PFile>./Trace/</PFile>
+  </InputFiles>
+  <OutputDir>./TraceGenerated/</OutputDir>
+</Project>

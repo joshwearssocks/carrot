@@ -1,0 +1,1091 @@
+{
+  "schemaVersion": "0.1.0",
+  "scenarioId": "tcFanout3",
+  "requirementIds": [
+    "REQ-MANY-001"
+  ],
+  "bounds": {
+    "nodes": 4,
+    "maxSteps": 100000,
+    "description": "Bounded PChecker baseline trace; see raw P trace for schedule details"
+  },
+  "schedule": {
+    "strategy": "pchecker",
+    "seed": 123,
+    "id": "tcFanoutTrace-seed123"
+  },
+  "events": [
+    {
+      "step": 0,
+      "event": "DISCOVERY",
+      "logicalTime": "0",
+      "sender": 2,
+      "frame": {
+        "kind": "DISCOVERY",
+        "sender": 2,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": "0",
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": "0",
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      }
+    },
+    {
+      "step": 1,
+      "event": "DISCOVERY",
+      "logicalTime": "1",
+      "sender": 4,
+      "frame": {
+        "kind": "DISCOVERY",
+        "sender": 4,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": "0",
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": "0",
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      }
+    },
+    {
+      "step": 2,
+      "event": "SEND",
+      "logicalTime": "2",
+      "sender": 2,
+      "details": {
+        "broadcast": true,
+        "frames": [
+          {
+            "kind": "DISCOVERY",
+            "sender": 2,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": "0",
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": "0",
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ]
+      }
+    },
+    {
+      "step": 3,
+      "event": "SEND",
+      "logicalTime": "3",
+      "sender": 4,
+      "details": {
+        "broadcast": true,
+        "frames": [
+          {
+            "kind": "DISCOVERY",
+            "sender": 4,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": "0",
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": "0",
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ]
+      }
+    },
+    {
+      "step": 4,
+      "event": "DATAGRAM",
+      "logicalTime": "4",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [
+          {
+            "kind": "DISCOVERY",
+            "sender": 2,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": "0",
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": "0",
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ]
+      }
+    },
+    {
+      "step": 5,
+      "event": "DATAGRAM",
+      "logicalTime": "5",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [],
+        "wireBytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          2,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "details": {
+        "target": "CoreNode(6)"
+      }
+    },
+    {
+      "step": 6,
+      "event": "DATAGRAM",
+      "logicalTime": "6",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [
+          {
+            "kind": "DISCOVERY",
+            "sender": 4,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": "0",
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": "0",
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ]
+      }
+    },
+    {
+      "step": 7,
+      "event": "DISCOVERY",
+      "logicalTime": "7",
+      "sender": 3,
+      "frame": {
+        "kind": "DISCOVERY",
+        "sender": 3,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": "0",
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": "0",
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      }
+    },
+    {
+      "step": 8,
+      "event": "DISCOVERY",
+      "logicalTime": "8",
+      "sender": 1,
+      "frame": {
+        "kind": "DISCOVERY",
+        "sender": 1,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": "0",
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": "0",
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      }
+    },
+    {
+      "step": 9,
+      "event": "SEND",
+      "logicalTime": "9",
+      "sender": 3,
+      "details": {
+        "broadcast": true,
+        "frames": [
+          {
+            "kind": "DISCOVERY",
+            "sender": 3,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": "0",
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": "0",
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ]
+      }
+    },
+    {
+      "step": 10,
+      "event": "SEND",
+      "logicalTime": "10",
+      "sender": 1,
+      "details": {
+        "broadcast": true,
+        "frames": [
+          {
+            "kind": "DISCOVERY",
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": "0",
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": "0",
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ]
+      }
+    },
+    {
+      "step": 11,
+      "event": "DATAGRAM",
+      "logicalTime": "11",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [],
+        "wireBytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          4,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "details": {
+        "target": "CoreNode(4)"
+      }
+    },
+    {
+      "step": 12,
+      "event": "EXPECT",
+      "logicalTime": "12",
+      "details": {
+        "expectedDeliveries": 3
+      }
+    },
+    {
+      "step": 13,
+      "event": "DATAGRAM",
+      "logicalTime": "13",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [
+          {
+            "kind": "DISCOVERY",
+            "sender": 3,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": "0",
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": "0",
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ]
+      }
+    },
+    {
+      "step": 14,
+      "event": "QUEUE",
+      "logicalTime": "14",
+      "details": {
+        "payload": [
+          10
+        ],
+        "originNs": "0",
+        "target": "CoreNode(3)"
+      }
+    },
+    {
+      "step": 15,
+      "event": "FLUSH",
+      "logicalTime": "15",
+      "details": {
+        "target": "CoreNode(3)"
+      }
+    },
+    {
+      "step": 16,
+      "event": "DATAGRAM",
+      "logicalTime": "16",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [],
+        "wireBytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "details": {
+        "target": "CoreNode(4)"
+      }
+    },
+    {
+      "step": 17,
+      "event": "SEND",
+      "logicalTime": "17",
+      "sender": 1,
+      "details": {
+        "broadcast": true,
+        "frames": [
+          {
+            "kind": "DATA",
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10
+            ],
+            "crc": 16570,
+            "originNs": "0",
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": "0",
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ]
+      }
+    },
+    {
+      "step": 18,
+      "event": "DATAGRAM",
+      "logicalTime": "18",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [],
+        "wireBytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "details": {
+        "target": "CoreNode(6)"
+      }
+    },
+    {
+      "step": 19,
+      "event": "DATAGRAM",
+      "logicalTime": "19",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [],
+        "wireBytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "details": {
+        "target": "CoreNode(3)"
+      }
+    },
+    {
+      "step": 20,
+      "event": "DATAGRAM",
+      "logicalTime": "20",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [
+          {
+            "kind": "DISCOVERY",
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": "0",
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": "0",
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ]
+      }
+    },
+    {
+      "step": 21,
+      "event": "DATAGRAM",
+      "logicalTime": "21",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [],
+        "wireBytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "details": {
+        "target": "CoreNode(4)"
+      }
+    },
+    {
+      "step": 22,
+      "event": "DATAGRAM",
+      "logicalTime": "22",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [],
+        "wireBytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "details": {
+        "target": "CoreNode(6)"
+      }
+    },
+    {
+      "step": 23,
+      "event": "DATAGRAM",
+      "logicalTime": "23",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [],
+        "wireBytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "details": {
+        "target": "CoreNode(5)"
+      }
+    },
+    {
+      "step": 24,
+      "event": "DATAGRAM",
+      "logicalTime": "24",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [
+          {
+            "kind": "DATA",
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10
+            ],
+            "crc": 16570,
+            "originNs": "0",
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": "0",
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ]
+      }
+    },
+    {
+      "step": 25,
+      "event": "DATAGRAM",
+      "logicalTime": "25",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [],
+        "wireBytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          25,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          64,
+          186,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          10
+        ]
+      },
+      "details": {
+        "target": "CoreNode(4)"
+      }
+    },
+    {
+      "step": 26,
+      "event": "DELIVER",
+      "logicalTime": "26",
+      "sender": 1,
+      "receiver": 2,
+      "details": {
+        "firstSequence": 0,
+        "lastSequence": 0,
+        "payload": [
+          10
+        ],
+        "originNs": "0",
+        "complete": true
+      }
+    },
+    {
+      "step": 27,
+      "event": "METRICS",
+      "logicalTime": "27",
+      "details": {
+        "valid": false,
+        "value": -1,
+        "clockSync": false
+      }
+    },
+    {
+      "step": 28,
+      "event": "DATAGRAM",
+      "logicalTime": "28",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [],
+        "wireBytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          25,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          64,
+          186,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          10
+        ]
+      },
+      "details": {
+        "target": "CoreNode(6)"
+      }
+    },
+    {
+      "step": 29,
+      "event": "DELIVER",
+      "logicalTime": "29",
+      "sender": 1,
+      "receiver": 4,
+      "details": {
+        "firstSequence": 0,
+        "lastSequence": 0,
+        "payload": [
+          10
+        ],
+        "originNs": "0",
+        "complete": true
+      }
+    },
+    {
+      "step": 30,
+      "event": "METRICS",
+      "logicalTime": "30",
+      "details": {
+        "valid": false,
+        "value": -1,
+        "clockSync": false
+      }
+    },
+    {
+      "step": 31,
+      "event": "DATAGRAM",
+      "logicalTime": "31",
+      "datagram": {
+        "batched": true,
+        "mtu": 256,
+        "frames": [],
+        "wireBytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          25,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          64,
+          186,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          10
+        ]
+      },
+      "details": {
+        "target": "CoreNode(5)"
+      }
+    },
+    {
+      "step": 32,
+      "event": "DELIVER",
+      "logicalTime": "32",
+      "sender": 1,
+      "receiver": 3,
+      "details": {
+        "firstSequence": 0,
+        "lastSequence": 0,
+        "payload": [
+          10
+        ],
+        "originNs": "0",
+        "complete": true
+      }
+    }
+  ]
+}

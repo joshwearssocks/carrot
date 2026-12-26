@@ -1,0 +1,823 @@
+[
+  {
+    "type": "CreateMonitor",
+    "details": {
+      "log": "CodecTraceFinish was created.",
+      "payload": "null",
+      "monitor": "CodecTraceFinish",
+      "clock": {
+        "CodecTraceFinish": 1
+      }
+    }
+  },
+  {
+    "type": "MonitorStateTransition",
+    "details": {
+      "log": "CodecTraceFinish enters state \u0027Init\u0027.",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "monitor": "CodecTraceFinish",
+      "clock": {
+        "CodecTraceFinish": 2
+      }
+    }
+  },
+  {
+    "type": "CreateStateMachine",
+    "details": {
+      "log": "CodecSelfTest(1) was created by task \u00272\u0027.",
+      "id": "CodecSelfTest(1)",
+      "payload": "null",
+      "clock": {
+        "CodecSelfTest(1)": 1
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CodecSelfTest(1) enters state \u0027Init\u0027.",
+      "id": "CodecSelfTest(1)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "CodecSelfTest(1)": 2
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CodecSelfTest(1)\u0027 in state \u0027Init\u0027 sent event \u0027eRunCodecSelf\u0027 to \u0027CodecSelfTest(1)\u0027.",
+      "event": "eRunCodecSelf",
+      "state": "Init",
+      "payload": "null",
+      "sender": "CodecSelfTest(1)",
+      "target": "CodecSelfTest(1)",
+      "isTargetHalted": false,
+      "clock": {
+        "CodecSelfTest(1)": 3
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CodecSelfTest(1)\u0027 dequeued event \u0027eRunCodecSelf\u0027 in state \u0027Init\u0027.",
+      "id": "CodecSelfTest(1)",
+      "event": "eRunCodecSelf",
+      "state": "Init",
+      "payload": "null",
+      "clock": {
+        "CodecSelfTest(1)": 4
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CodecSelfTest(1) announced event eCodecTrace with payload \u003Cframes:(\u003Ckind:0, sender:1, sequence:7, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(49, 50, 51, 52, 53, 54, 55, 56, 57), crc:10673, originNs:1234, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), bytes:(0, 1, 0, 7, 0, 0, 41, 177, 0, 0, 0, 0, 0, 0, 4, 210, 0, 0, 0, 9, 0, 0, 0, 0, 49, 50, 51, 52, 53, 54, 55, 56, 57), batched:False, mtu:256, \u003E.",
+      "id": "CodecSelfTest(1)",
+      "event": "eCodecTrace",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 7,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [
+              49,
+              50,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57
+            ],
+            "crc": 10673,
+            "originNs": 1234,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "bytes": [
+          0,
+          1,
+          0,
+          7,
+          0,
+          0,
+          41,
+          177,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          210,
+          0,
+          0,
+          0,
+          9,
+          0,
+          0,
+          0,
+          0,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57
+        ],
+        "batched": false,
+        "mtu": 256
+      },
+      "clock": {
+        "CodecSelfTest(1)": 5
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CodecTraceFinish is processing event \u0027eCodecTrace with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:7, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(49, 50, 51, 52, 53, 54, 55, 56, 57), crc:10673, originNs:1234, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), bytes:(0, 1, 0, 7, 0, 0, 41, 177, 0, 0, 0, 0, 0, 0, 4, 210, 0, 0, 0, 9, 0, 0, 0, 0, 49, 50, 51, 52, 53, 54, 55, 56, 57), batched:False, mtu:256, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eCodecTrace",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 7,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [
+              49,
+              50,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57
+            ],
+            "crc": 10673,
+            "originNs": 1234,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "bytes": [
+          0,
+          1,
+          0,
+          7,
+          0,
+          0,
+          41,
+          177,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          210,
+          0,
+          0,
+          0,
+          9,
+          0,
+          0,
+          0,
+          0,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57
+        ],
+        "batched": false,
+        "mtu": 256
+      },
+      "sender": "CodecSelfTest(1)",
+      "monitor": "CodecTraceFinish",
+      "clock": {
+        "CodecTraceFinish": 3,
+        "CodecSelfTest(1)": 5
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CodecSelfTest(1) announced event eCodecTrace with payload \u003Cframes:(\u003Ckind:1, sender:0, sequence:7, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:2, origin:1, ok:True, late:False, skipped:False, cumulative:False, hasTimestamp:True, missed:0, rxNs:5678, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), bytes:(64, 2, 0, 1, 0, 7, 17, 0, 0, 0, 0, 0, 0, 0, 22, 46), batched:False, mtu:256, \u003E.",
+      "id": "CodecSelfTest(1)",
+      "event": "eCodecTrace",
+      "payload": {
+        "frames": [
+          {
+            "kind": 1,
+            "sender": 0,
+            "sequence": 7,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 2,
+            "origin": 1,
+            "ok": true,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": true,
+            "missed": 0,
+            "rxNs": 5678,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "bytes": [
+          64,
+          2,
+          0,
+          1,
+          0,
+          7,
+          17,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          22,
+          46
+        ],
+        "batched": false,
+        "mtu": 256
+      },
+      "clock": {
+        "CodecSelfTest(1)": 6
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CodecTraceFinish is processing event \u0027eCodecTrace with payload (\u003Cframes:(\u003Ckind:1, sender:0, sequence:7, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:2, origin:1, ok:True, late:False, skipped:False, cumulative:False, hasTimestamp:True, missed:0, rxNs:5678, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), bytes:(64, 2, 0, 1, 0, 7, 17, 0, 0, 0, 0, 0, 0, 0, 22, 46), batched:False, mtu:256, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eCodecTrace",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 1,
+            "sender": 0,
+            "sequence": 7,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 2,
+            "origin": 1,
+            "ok": true,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": true,
+            "missed": 0,
+            "rxNs": 5678,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "bytes": [
+          64,
+          2,
+          0,
+          1,
+          0,
+          7,
+          17,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          22,
+          46
+        ],
+        "batched": false,
+        "mtu": 256
+      },
+      "sender": "CodecSelfTest(1)",
+      "monitor": "CodecTraceFinish",
+      "clock": {
+        "CodecTraceFinish": 4,
+        "CodecSelfTest(1)": 6
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CodecSelfTest(1) announced event eCodecTrace with payload \u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:3, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:1234, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), bytes:(128, 1, 1, 3, 0, 0, 0, 0, 0, 0, 4, 210), batched:False, mtu:256, \u003E.",
+      "id": "CodecSelfTest(1)",
+      "event": "eCodecTrace",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 3,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 1234,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "bytes": [
+          128,
+          1,
+          1,
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          210
+        ],
+        "batched": false,
+        "mtu": 256
+      },
+      "clock": {
+        "CodecSelfTest(1)": 7
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CodecTraceFinish is processing event \u0027eCodecTrace with payload (\u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:3, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:1234, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), bytes:(128, 1, 1, 3, 0, 0, 0, 0, 0, 0, 4, 210), batched:False, mtu:256, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eCodecTrace",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 3,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 1234,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "bytes": [
+          128,
+          1,
+          1,
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          210
+        ],
+        "batched": false,
+        "mtu": 256
+      },
+      "sender": "CodecSelfTest(1)",
+      "monitor": "CodecTraceFinish",
+      "clock": {
+        "CodecTraceFinish": 5,
+        "CodecSelfTest(1)": 7
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CodecSelfTest(1) announced event eCodecTrace with payload \u003Cframes:(\u003Ckind:0, sender:1, sequence:7, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(49, 50, 51, 52, 53, 54, 55, 56, 57), crc:10673, originNs:1234, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E, \u003Ckind:1, sender:0, sequence:7, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:2, origin:1, ok:True, late:False, skipped:False, cumulative:False, hasTimestamp:True, missed:0, rxNs:5678, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), bytes:(67, 82, 1, 0, 0, 0, 0, 2, 0, 33, 0, 1, 0, 7, 0, 0, 41, 177, 0, 0, 0, 0, 0, 0, 4, 210, 0, 0, 0, 9, 0, 0, 0, 0, 49, 50, 51, 52, 53, 54, 55, 56, 57, 0, 16, 64, 2, 0, 1, 0, 7, 17, 0, 0, 0, 0, 0, 0, 0, 22, 46), batched:True, mtu:256, \u003E.",
+      "id": "CodecSelfTest(1)",
+      "event": "eCodecTrace",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 7,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [
+              49,
+              50,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57
+            ],
+            "crc": 10673,
+            "originNs": 1234,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          },
+          {
+            "kind": 1,
+            "sender": 0,
+            "sequence": 7,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 2,
+            "origin": 1,
+            "ok": true,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": true,
+            "missed": 0,
+            "rxNs": 5678,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          33,
+          0,
+          1,
+          0,
+          7,
+          0,
+          0,
+          41,
+          177,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          210,
+          0,
+          0,
+          0,
+          9,
+          0,
+          0,
+          0,
+          0,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          0,
+          16,
+          64,
+          2,
+          0,
+          1,
+          0,
+          7,
+          17,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          22,
+          46
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CodecSelfTest(1)": 8
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CodecTraceFinish is processing event \u0027eCodecTrace with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:7, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(49, 50, 51, 52, 53, 54, 55, 56, 57), crc:10673, originNs:1234, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E, \u003Ckind:1, sender:0, sequence:7, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:2, origin:1, ok:True, late:False, skipped:False, cumulative:False, hasTimestamp:True, missed:0, rxNs:5678, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), bytes:(67, 82, 1, 0, 0, 0, 0, 2, 0, 33, 0, 1, 0, 7, 0, 0, 41, 177, 0, 0, 0, 0, 0, 0, 4, 210, 0, 0, 0, 9, 0, 0, 0, 0, 49, 50, 51, 52, 53, 54, 55, 56, 57, 0, 16, 64, 2, 0, 1, 0, 7, 17, 0, 0, 0, 0, 0, 0, 0, 22, 46), batched:True, mtu:256, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eCodecTrace",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 7,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [
+              49,
+              50,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57
+            ],
+            "crc": 10673,
+            "originNs": 1234,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          },
+          {
+            "kind": 1,
+            "sender": 0,
+            "sequence": 7,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 2,
+            "origin": 1,
+            "ok": true,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": true,
+            "missed": 0,
+            "rxNs": 5678,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          33,
+          0,
+          1,
+          0,
+          7,
+          0,
+          0,
+          41,
+          177,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          210,
+          0,
+          0,
+          0,
+          9,
+          0,
+          0,
+          0,
+          0,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          0,
+          16,
+          64,
+          2,
+          0,
+          1,
+          0,
+          7,
+          17,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          22,
+          46
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "CodecSelfTest(1)",
+      "monitor": "CodecTraceFinish",
+      "clock": {
+        "CodecTraceFinish": 6,
+        "CodecSelfTest(1)": 8
+      }
+    }
+  },
+  {
+    "type": "AssertionFailure",
+    "details": {
+      "log": "Assertion Failed: Trace/TraceFinish.p:7:9 codec trace export",
+      "error": "Assertion Failed: Trace/TraceFinish.p:7:9 codec trace export",
+      "payload": "null"
+    }
+  },
+  {
+    "type": "StrategyDescription",
+    "details": {
+      "log": "Found bug using \u0027random\u0027 strategy.",
+      "payload": "null",
+      "strategy": "random",
+      "strategyDescription": "random[seed \u0027123\u0027]"
+    }
+  }
+]

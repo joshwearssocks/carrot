@@ -1,0 +1,903 @@
+use carrot_core::config::{Config, ObservabilityStrategy, StaleDataPolicy};
+use carrot_core::core::{Core, CoreEvent};
+use carrot_core::crc::crc16_ccitt_false;
+use carrot_core::frame::{AckFrame, DataFrame, DiscoveryFrame, Frame};
+
+type TestCore<'a> = Core<'a, 8, 4, 16, 64, 512>;
+
+fn data<'a>(sender: u16, sequence: u16, chunk: u32, more: bool, payload: &'a [u8]) -> Frame<'a> {
+    Frame::Data(DataFrame {
+        sender,
+        sequence,
+        chunk,
+        more,
+        retry: false,
+        retry_ordinal: 0,
+        rollover: false,
+        time_misalign: false,
+        payload,
+        crc: crc16_ccitt_false(payload),
+        origin_ns: 0,
+    })
+}
+
+fn drain<'a>(core: &mut TestCore<'a>) -> Vec<CoreEvent<'a, 64>> {
+    let mut events = Vec::new();
+    while let Some(event) = core.poll_event() {
+        events.push(event);
+    }
+    events
+}
+
+fn delivered_messages(events: &[CoreEvent<'_, 64>]) -> Vec<(u16, u16, Vec<u8>)> {
+    let mut result = Vec::new();
+    for event in events {
+        match event {
+            CoreEvent::Delivered(message) => {
+                result.push((message.sender, message.receiver, message.payload.to_vec()));
+            }
+            CoreEvent::DeliveredOwned(message) => {
+                result.push((message.sender, message.receiver, message.payload().to_vec()));
+            }
+            _ => {}
+        }
+    }
+    result
+}
+
+#[test]
+fn queue_flush_and_partial_flush() {
+    let mut config = Config::new(1);
+    config.max_frame_size = 30;
+    config.queue_capacity = 4;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"abcdefghijklmn", 0).unwrap();
+    assert_eq!(core.queued_len(), 3);
+
+    let mut output = [Frame::default(); 2];
+    let status = core.flush(&mut output).unwrap();
+    assert_eq!(status.sent, 2);
+    assert_eq!(status.remaining, 1);
+    let status = core.flush(&mut output).unwrap();
+    assert_eq!(status.sent, 1);
+    assert_eq!(status.remaining, 0);
+
+    for _ in 0..4 {
+        core.queue_message(b"x", 0).unwrap();
+    }
+    assert!(core.queue_message(b"y", 0).is_err());
+    assert_eq!(core.queued_len(), 4);
+}
+
+#[test]
+fn retry_preserves_frame_and_exhaustion_notifies() {
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Tx;
+    config.retry_enabled = true;
+    config.total_retries = 1;
+    config.retry_period_us = 1;
+    config.retry_window = 2;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"abc", 42).unwrap();
+    let mut output = [Frame::default(); 1];
+    core.flush(&mut output).unwrap();
+
+    core.retry_due(2000).unwrap();
+    let events = drain(&mut core);
+    assert!(events.iter().any(|event| {
+        matches!(event, CoreEvent::Send(Frame::Data(frame)) if frame.retry && frame.sequence == 0 && frame.retry_ordinal == 1 && frame.payload == b"abc" && frame.origin_ns == 42)
+    }));
+
+    core.retry_due(4000).unwrap();
+    let events = drain(&mut core);
+    assert!(events.iter().any(|event| {
+        matches!(
+            event,
+            CoreEvent::RetryExhausted {
+                sender: 1,
+                sequence: 0
+            }
+        )
+    }));
+    assert_eq!(core.retry_len(), 0);
+}
+
+#[test]
+fn retry_ordinal_wraps() {
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Tx;
+    config.retry_enabled = true;
+    config.total_retries = 300;
+    config.retry_period_us = 0;
+    config.retry_window = 1;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"x", 0).unwrap();
+    let mut output = [Frame::default(); 1];
+    core.flush(&mut output).unwrap();
+    for index in 0..256 {
+        core.retry_due(index * 1000).unwrap();
+    }
+    let events = drain(&mut core);
+    let retries: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            CoreEvent::Send(Frame::Data(frame)) => Some(frame.retry_ordinal),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(retries.len(), 256);
+    assert_eq!(retries[254], 255);
+    assert_eq!(retries[255], 0);
+}
+
+#[test]
+fn tx_tracks_unacknowledged_frames_without_retransmission() {
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Tx;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"a", 0).unwrap();
+    let mut output = [Frame::default(); 1];
+    core.flush(&mut output).unwrap();
+    assert_eq!(core.observability_stats().unacknowledged, 1);
+
+    core.retry_due(1_000_000).unwrap();
+    assert_eq!(core.observability_stats().retries_sent, 0);
+    assert_eq!(core.observability_stats().unacknowledged, 1);
+
+    core.receive_frame(
+        Frame::Ack(AckFrame {
+            receiver: 1,
+            origin: 1,
+            sequence: 0,
+            ok: true,
+            late: false,
+            skipped: false,
+            cumulative: false,
+            time_misalign: true,
+            has_timestamp: false,
+            missed: 0,
+            rx_ns: 0,
+        }),
+        0,
+    )
+    .unwrap();
+    let stats = core.observability_stats();
+    assert_eq!(stats.ack_received, 1);
+    assert_eq!(stats.unacknowledged, 0);
+}
+
+#[test]
+fn rx_retry_is_nack_driven_and_evicts_old_cache_entries() {
+    let mut config = Config::new(1);
+    config.retry_enabled = true;
+    config.retry_window = 1;
+    config.retry_period_us = 1;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"a", 0).unwrap();
+    core.queue_message(b"b", 0).unwrap();
+    let mut output = [Frame::default(); 2];
+    core.flush(&mut output).unwrap();
+    assert_eq!(core.observability_stats().retry_evicted, 1);
+
+    core.retry_due(1_000_000).unwrap();
+    assert!(drain(&mut core).is_empty(), "RX timers must not retry");
+
+    let nack = |sequence| {
+        Frame::Ack(AckFrame {
+            receiver: 2,
+            origin: 1,
+            sequence,
+            ok: false,
+            late: false,
+            skipped: true,
+            cumulative: false,
+            time_misalign: true,
+            has_timestamp: false,
+            missed: 1,
+            rx_ns: 0,
+        })
+    };
+    core.receive_frame(nack(0), 0).unwrap();
+    core.retry_due(1_000_000).unwrap();
+    assert!(
+        !drain(&mut core)
+            .iter()
+            .any(|event| matches!(event, CoreEvent::Send(_))),
+        "an evicted frame cannot be retried"
+    );
+
+    core.receive_frame(nack(1), 0).unwrap();
+    core.retry_due(1_000_000).unwrap();
+    let events = drain(&mut core);
+    assert!(events.iter().any(|event| matches!(
+        event,
+        CoreEvent::Send(Frame::Data(frame)) if frame.retry && frame.sequence == 1
+    )));
+    core.retry_due(2_000_000).unwrap();
+    assert!(
+        !drain(&mut core)
+            .iter()
+            .any(|event| matches!(event, CoreEvent::Send(_))),
+        "a completed NACK request must not become a timer retry"
+    );
+}
+
+#[test]
+fn reliable_tx_retries_until_ack_without_exhaustion() {
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Tx;
+    config.retry_enabled = true;
+    config.reliable = true;
+    config.total_retries = 0;
+    config.retry_period_us = 1;
+    config.retry_window = 1;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"a", 0).unwrap();
+    let mut output = [Frame::default(); 1];
+    core.flush(&mut output).unwrap();
+    core.retry_due(2_000).unwrap();
+    core.retry_due(4_000).unwrap();
+    let events = drain(&mut core);
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| matches!(event, CoreEvent::Send(Frame::Data(data)) if data.retry))
+            .count(),
+        2
+    );
+    assert_eq!(core.observability_stats().retry_exhausted, 0);
+    assert!(core.observability_stats().reliable);
+
+    core.receive_frame(
+        Frame::Ack(AckFrame {
+            receiver: 2,
+            origin: 1,
+            sequence: 0,
+            ok: true,
+            late: false,
+            skipped: false,
+            cumulative: false,
+            time_misalign: true,
+            has_timestamp: false,
+            missed: 0,
+            rx_ns: 0,
+        }),
+        0,
+    )
+    .unwrap();
+    assert_eq!(core.retry_len(), 0);
+}
+
+#[test]
+fn reliable_window_full_is_backpressure_without_eviction() {
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Tx;
+    config.retry_enabled = true;
+    config.reliable = true;
+    config.retry_window = 1;
+    config.queue_capacity = 4;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"a", 0).unwrap();
+    let mut output = [Frame::default(); 1];
+    core.flush(&mut output).unwrap();
+    assert_eq!(
+        core.queue_message(b"b", 0),
+        Err(carrot_core::core::CoreError::RetryWindowFull)
+    );
+    assert_eq!(core.retry_len(), 1);
+    assert_eq!(core.observability_stats().retry_evicted, 0);
+}
+
+#[test]
+fn unsuccessful_ack_does_not_release_reliable_frame() {
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Tx;
+    config.retry_enabled = true;
+    config.reliable = true;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"a", 0).unwrap();
+    let mut output = [Frame::default(); 1];
+    core.flush(&mut output).unwrap();
+    core.receive_frame(
+        Frame::Ack(AckFrame {
+            receiver: 2,
+            origin: 1,
+            sequence: 0,
+            ok: false,
+            late: false,
+            skipped: false,
+            cumulative: false,
+            time_misalign: true,
+            has_timestamp: false,
+            missed: 0,
+            rx_ns: 0,
+        }),
+        0,
+    )
+    .unwrap();
+    assert_eq!(core.retry_len(), 1);
+    assert_eq!(core.observability_stats().ack_received, 0);
+}
+
+#[test]
+fn observability_counters_track_retries_and_loss_reports() {
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Tx;
+    config.retry_enabled = true;
+    config.total_retries = 1;
+    config.retry_period_us = 1;
+    config.retry_window = 2;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"a", 0).unwrap();
+    let mut output = [Frame::default(); 1];
+    core.flush(&mut output).unwrap();
+    core.retry_due(2_000).unwrap();
+    assert_eq!(core.observability_stats().retries_sent, 1);
+    core.retry_due(4_000).unwrap();
+    assert_eq!(core.observability_stats().retry_exhausted, 1);
+    assert_eq!(core.observability_stats().unacknowledged, 1);
+
+    core.queue_message(b"b", 0).unwrap();
+    core.flush(&mut output).unwrap();
+    core.receive_frame(
+        Frame::Ack(AckFrame {
+            receiver: 1,
+            origin: 1,
+            sequence: 1,
+            ok: false,
+            late: false,
+            skipped: true,
+            cumulative: false,
+            time_misalign: true,
+            has_timestamp: false,
+            missed: 1,
+            rx_ns: 0,
+        }),
+        0,
+    )
+    .unwrap();
+    assert_eq!(core.observability_stats().loss_reports_received, 1);
+    assert_eq!(core.observability_stats().unacknowledged, 2);
+
+    core.receive_frame(
+        Frame::Ack(AckFrame {
+            receiver: 1,
+            origin: 1,
+            sequence: 1,
+            ok: true,
+            late: false,
+            skipped: false,
+            cumulative: false,
+            time_misalign: true,
+            has_timestamp: false,
+            missed: 0,
+            rx_ns: 0,
+        }),
+        0,
+    )
+    .unwrap();
+    let stats = core.observability_stats();
+    assert_eq!(stats.ack_received, 1);
+    assert_eq!(stats.unacknowledged, 1);
+}
+
+#[test]
+fn observability_counters_handle_overflow_and_cumulative_acks() {
+    fn ack(sequence: u16, cumulative: bool) -> Frame<'static> {
+        Frame::Ack(AckFrame {
+            receiver: 1,
+            origin: 1,
+            sequence,
+            ok: true,
+            late: false,
+            skipped: false,
+            cumulative,
+            time_misalign: true,
+            has_timestamp: false,
+            missed: 0,
+            rx_ns: 0,
+        })
+    }
+
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Tx;
+    let mut core = TestCore::new(config).unwrap();
+    for sequence in 0..10 {
+        core.queue_message(b"x", sequence as u64).unwrap();
+        let mut output = [Frame::default(); 1];
+        core.flush(&mut output).unwrap();
+    }
+    assert_eq!(core.observability_stats().unacknowledged, 10);
+    for sequence in 0..10 {
+        core.receive_frame(ack(sequence, false), 0).unwrap();
+    }
+    assert_eq!(core.observability_stats().unacknowledged, 0);
+    core.receive_frame(ack(9, true), 0).unwrap();
+    assert_eq!(core.observability_stats().unacknowledged, 0);
+
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Tx;
+    let mut core = TestCore::new(config).unwrap();
+    for sequence in 0..10 {
+        core.queue_message(b"x", sequence as u64).unwrap();
+        let mut output = [Frame::default(); 1];
+        core.flush(&mut output).unwrap();
+    }
+    core.receive_frame(ack(9, true), 0).unwrap();
+    assert_eq!(core.observability_stats().unacknowledged, 0);
+}
+
+#[test]
+fn duplicate_reorder_and_multiple_origins() {
+    let mut config = Config::new(2);
+    config.retry_enabled = true;
+    let mut core = TestCore::new(config).unwrap();
+    core.receive_frame(data(1, 0, 0, false, b"a"), 0).unwrap();
+    core.receive_frame(data(1, 0, 0, false, b"a"), 0).unwrap();
+    core.receive_frame(data(1, 2, 0, false, b"c"), 0).unwrap();
+    core.receive_frame(data(1, 1, 0, false, b"b"), 0).unwrap();
+    core.receive_frame(data(3, 0, 0, false, b"z"), 0).unwrap();
+    let events = drain(&mut core);
+    let messages = delivered_messages(&events);
+    assert_eq!(messages.len(), 4);
+    assert!(messages.contains(&(1, 2, b"a".to_vec())));
+    assert!(messages.contains(&(1, 2, b"b".to_vec())));
+    assert!(messages.contains(&(1, 2, b"c".to_vec())));
+    assert!(messages.contains(&(3, 2, b"z".to_vec())));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        CoreEvent::Gap {
+            origin: 1,
+            first_missing: 1,
+            count: 1
+        }
+    )));
+}
+
+#[test]
+fn fragmentation_reassembly_and_buffer_limits() {
+    let mut config = Config::new(2);
+    config.max_frame_size = 30;
+    config.reassembly_buffer_size = 32;
+    let mut core = TestCore::new(config).unwrap();
+    core.receive_frame(data(1, 0, 1, true, b"abcdef"), 0)
+        .unwrap();
+    core.receive_frame(data(1, 1, 2, true, b"ghijkl"), 0)
+        .unwrap();
+    core.receive_frame(data(1, 2, 3, false, b"mn"), 0).unwrap();
+    let events = drain(&mut core);
+    let messages = delivered_messages(&events);
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].2.as_slice(), b"abcdefghijklmn");
+
+    core.receive_frame(data(1, 3, 1, true, b"ab"), 0).unwrap();
+    core.message_timeout(1).unwrap();
+    core.receive_frame(data(1, 4, 2, false, b"cd"), 0).unwrap();
+    let events = drain(&mut core);
+    assert!(delivered_messages(&events).is_empty());
+    assert!(events
+        .iter()
+        .any(|event| matches!(event, CoreEvent::Error { reason: 6, .. })));
+
+    let mut small = Config::new(2);
+    small.reassembly_buffer_size = 2;
+    let mut core = TestCore::new(small).unwrap();
+    core.receive_frame(data(1, 0, 1, true, b"ab"), 0).unwrap();
+    core.receive_frame(data(1, 1, 2, false, b"c"), 0).unwrap();
+    let events = drain(&mut core);
+    assert!(delivered_messages(&events).is_empty());
+    assert!(events
+        .iter()
+        .any(|event| matches!(event, CoreEvent::Error { reason: 11, .. })));
+}
+
+#[test]
+fn qos_drop_all_and_unsynchronized_time() {
+    let mut config = Config::new(2);
+    config.clock_sync = true;
+    config.latency_deadline_us = 10;
+    config.stale_policy = StaleDataPolicy::Drop;
+    let mut core = TestCore::new(config).unwrap();
+    core.receive_frame(data(1, 0, 0, false, b"late"), 20_000)
+        .unwrap();
+    let events = drain(&mut core);
+    assert!(delivered_messages(&events).is_empty());
+    assert!(events
+        .iter()
+        .any(|event| matches!(event, CoreEvent::Error { reason: 20, .. })));
+
+    let mut all = Config::new(2);
+    all.clock_sync = true;
+    all.latency_deadline_us = 10;
+    all.stale_policy = StaleDataPolicy::All;
+    let mut core = TestCore::new(all).unwrap();
+    core.receive_frame(data(1, 0, 0, false, b"late"), 20_000)
+        .unwrap();
+    assert_eq!(delivered_messages(&drain(&mut core)).len(), 1);
+
+    let mut unsynchronized = Config::new(2);
+    unsynchronized.clock_sync = false;
+    let mut core = TestCore::new(unsynchronized).unwrap();
+    let mut frame = data(1, 0, 0, false, b"time");
+    if let Frame::Data(ref mut data) = frame {
+        data.origin_ns = u64::MAX;
+    }
+    core.receive_frame(frame, 0).unwrap();
+    assert_eq!(delivered_messages(&drain(&mut core)).len(), 1);
+}
+
+#[test]
+fn tx_and_hybrid_acknowledgements() {
+    let mut tx = Config::new(2);
+    tx.strategy = ObservabilityStrategy::Tx;
+    let mut core = TestCore::new(tx).unwrap();
+    core.receive_frame(data(1, 0, 0, false, b"a"), 0).unwrap();
+    let events = drain(&mut core);
+    assert!(events.iter().any(|event| match event {
+        CoreEvent::Send(Frame::Ack(ack)) =>
+            ack.receiver == 2 && ack.origin == 1 && ack.sequence == 0 && ack.ok,
+        _ => false,
+    }));
+
+    let mut hybrid = Config::new(2);
+    hybrid.strategy = ObservabilityStrategy::Hybrid;
+    hybrid.hybrid_ack_interval = 2;
+    let mut core = TestCore::new(hybrid).unwrap();
+    core.receive_frame(data(1, 0, 1, true, b"ab"), 0).unwrap();
+    core.receive_frame(data(1, 1, 2, false, b"cd"), 0).unwrap();
+    let events = drain(&mut core);
+    assert!(events.iter().any(|event| match event {
+        CoreEvent::Send(Frame::Ack(ack)) => ack.cumulative && ack.sequence == 1,
+        _ => false,
+    }));
+}
+
+#[test]
+fn hybrid_duplicate_ack_releases_reliable_sender() {
+    let mut sender_config = Config::new(1);
+    sender_config.strategy = ObservabilityStrategy::Hybrid;
+    sender_config.retry_enabled = true;
+    sender_config.reliable = true;
+    sender_config.total_retries = 0;
+    sender_config.retry_period_us = 1;
+    sender_config.retry_window = 1;
+    let mut receiver_config = Config::new(2);
+    receiver_config.strategy = ObservabilityStrategy::Hybrid;
+    let mut sender = TestCore::new(sender_config).unwrap();
+    let mut receiver = TestCore::new(receiver_config).unwrap();
+    sender.queue_message(b"a", 0).unwrap();
+    let mut output = [Frame::default(); 1];
+    sender.flush(&mut output).unwrap();
+    receiver.receive_frame(output[0], 0).unwrap();
+    drain(&mut receiver);
+
+    sender.retry_due(2_000).unwrap();
+    let retry = drain(&mut sender)
+        .into_iter()
+        .find_map(|event| match event {
+            CoreEvent::Send(frame @ Frame::Data(_)) => Some(frame),
+            _ => None,
+        })
+        .unwrap();
+    receiver.receive_frame(retry, 0).unwrap();
+    let duplicate_ack = drain(&mut receiver)
+        .into_iter()
+        .find_map(|event| match event {
+            CoreEvent::Send(frame @ Frame::Ack(_)) => Some(frame),
+            _ => None,
+        })
+        .unwrap();
+    sender.receive_frame(duplicate_ack, 0).unwrap();
+    assert_eq!(sender.retry_len(), 0);
+}
+
+#[test]
+fn rx_nack_recovers_a_missing_frame_without_positive_acks() {
+    let mut sender_config = Config::new(1);
+    sender_config.retry_enabled = true;
+    sender_config.retry_window = 4;
+    let mut receiver_config = Config::new(2);
+    receiver_config.retry_enabled = true;
+    receiver_config.reorder_window = 2;
+    let mut sender = TestCore::new(sender_config).unwrap();
+    let mut receiver = TestCore::new(receiver_config).unwrap();
+    for payload in [b"a".as_slice(), b"b".as_slice(), b"c".as_slice()] {
+        sender.queue_message(payload, 0).unwrap();
+    }
+    let mut output = [Frame::default(); 3];
+    sender.flush(&mut output).unwrap();
+    receiver.receive_frame(output[0], 0).unwrap();
+    receiver.receive_frame(output[2], 0).unwrap();
+    let nack = drain(&mut receiver)
+        .into_iter()
+        .find_map(|event| match event {
+            CoreEvent::Send(frame @ Frame::Ack(_)) => Some(frame),
+            _ => None,
+        })
+        .unwrap();
+    sender.receive_frame(nack, 0).unwrap();
+    sender.retry_due(1_000_000).unwrap();
+    let retry = drain(&mut sender)
+        .into_iter()
+        .find_map(|event| match event {
+            CoreEvent::Send(frame @ Frame::Data(data)) if data.sequence == 1 => Some(frame),
+            _ => None,
+        })
+        .unwrap();
+    receiver.receive_frame(retry, 0).unwrap();
+    let messages = delivered_messages(&drain(&mut receiver));
+    assert_eq!(messages.len(), 2);
+    assert!(messages.contains(&(1, 2, b"b".to_vec())));
+    assert!(messages.contains(&(1, 2, b"c".to_vec())));
+}
+
+#[test]
+fn hybrid_interval_and_teardown_flush_cover_unfragmented_frames() {
+    let mut config = Config::new(2);
+    config.strategy = ObservabilityStrategy::Hybrid;
+    config.hybrid_ack_interval = 2;
+    let mut core = TestCore::new(config).unwrap();
+    for sequence in 0..5 {
+        core.receive_frame(data(1, sequence, 0, false, b"x"), 0)
+            .unwrap();
+    }
+    let mut sequences = Vec::new();
+    for event in drain(&mut core) {
+        if let CoreEvent::Send(Frame::Ack(ack)) = event {
+            if ack.cumulative {
+                sequences.push(ack.sequence);
+            }
+        }
+    }
+    assert_eq!(sequences, vec![1, 3]);
+
+    core.flush_hybrid_acks().unwrap();
+    let mut final_sequences = Vec::new();
+    for event in drain(&mut core) {
+        if let CoreEvent::Send(Frame::Ack(ack)) = event {
+            if ack.cumulative {
+                final_sequences.push(ack.sequence);
+            }
+        }
+    }
+    assert_eq!(final_sequences, vec![4]);
+}
+
+#[test]
+fn sequence_rollover_preserves_order_and_flag() {
+    let mut sender_config = Config::new(99);
+    sender_config.initial_sequence = 65535;
+    let mut receiver_config = Config::new(100);
+    receiver_config.initial_sequence = 65535;
+    let mut sender = TestCore::new(sender_config).unwrap();
+    let mut receiver = TestCore::new(receiver_config).unwrap();
+    sender.queue_message(b"a", 0).unwrap();
+    sender.queue_message(b"b", 0).unwrap();
+    let mut output = [Frame::default(); 2];
+    sender.flush(&mut output).unwrap();
+    assert!(matches!(
+        output[0],
+        Frame::Data(DataFrame {
+            sequence: 65535,
+            ..
+        })
+    ));
+    assert!(matches!(
+        output[1],
+        Frame::Data(DataFrame {
+            sequence: 0,
+            rollover: true,
+            ..
+        })
+    ));
+    receiver.receive_frame(output[0], 0).unwrap();
+    receiver.receive_frame(output[1], 0).unwrap();
+    assert_eq!(delivered_messages(&drain(&mut receiver)).len(), 2);
+}
+
+#[test]
+fn core_time_fallback_and_application_override() {
+    let mut config = Config::new(1);
+    config.clock_sync = true;
+    let mut core = TestCore::new(config).unwrap();
+    core.clock_tick(5000);
+    core.queue_message_now(b"x").unwrap();
+    let mut output = [Frame::default(); 1];
+    core.flush(&mut output).unwrap();
+    assert!(matches!(
+        output[0],
+        Frame::Data(DataFrame {
+            origin_ns: 5000,
+            ..
+        })
+    ));
+
+    core.queue_message(b"y", 123).unwrap();
+    core.flush(&mut output).unwrap();
+    assert!(matches!(
+        output[0],
+        Frame::Data(DataFrame { origin_ns: 123, .. })
+    ));
+}
+
+#[test]
+fn discovery_period_zero_disables_only_periodic_announcements() {
+    let mut config = Config::new(1);
+    config.discovery_announce_period_us = 0;
+    let mut core = TestCore::new(config).unwrap();
+    core.request_discovery_established().unwrap();
+    assert_eq!(drain(&mut core).len(), 1);
+
+    core.clock_tick(2_000_000);
+    core.discovery_window_elapsed().unwrap();
+    assert!(drain(&mut core).is_empty());
+
+    core.request_discovery_established().unwrap();
+    assert_eq!(drain(&mut core).len(), 1);
+}
+
+#[test]
+fn reset_for_next_test_clears_protocol_state() {
+    let mut config = Config::new(2);
+    config.retry_enabled = true;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"a", 0).unwrap();
+    core.receive_frame(data(1, 0, 0, false, b"a"), 0).unwrap();
+    core.receive_frame(data(1, 2, 0, false, b"c"), 0).unwrap();
+    core.reset_for_next_test();
+    assert_eq!(core.queued_len(), 0);
+    assert_eq!(core.retry_len(), 0);
+    core.receive_frame(data(1, 0, 0, false, b"a"), 0).unwrap();
+    assert_eq!(delivered_messages(&drain(&mut core)).len(), 1);
+}
+
+#[test]
+fn out_of_window_gap_is_reported() {
+    let mut core = TestCore::new(Config::new(1)).unwrap();
+    core.receive_frame(data(2, 20, 0, false, b"x"), 0).unwrap();
+    let events = drain(&mut core);
+    assert!(events.iter().any(|event| matches!(
+        event,
+        CoreEvent::Gap {
+            origin: 2,
+            first_missing: 0,
+            count: 20
+        }
+    )));
+    assert_eq!(delivered_messages(&events).len(), 1);
+
+    core.receive_frame(data(2, 21, 0, false, b"y"), 0).unwrap();
+    assert_eq!(delivered_messages(&drain(&mut core)).len(), 1);
+}
+
+#[test]
+fn gap_nacks_are_observability_and_do_not_enable_retry() {
+    for strategy in [
+        ObservabilityStrategy::Rx,
+        ObservabilityStrategy::Tx,
+        ObservabilityStrategy::Hybrid,
+    ] {
+        let mut config = Config::new(2);
+        config.strategy = strategy;
+        config.retry_enabled = false;
+        config.reorder_window = 2;
+        let mut receiver = TestCore::new(config).unwrap();
+        receiver
+            .receive_frame(data(1, 0, 0, false, b"a"), 0)
+            .unwrap();
+        receiver
+            .receive_frame(data(1, 2, 0, false, b"c"), 0)
+            .unwrap();
+        assert!(drain(&mut receiver).iter().any(|event| matches!(
+            event,
+            CoreEvent::Send(Frame::Ack(ack)) if ack.skipped
+        )));
+    }
+
+    let mut sender = TestCore::new(Config::new(1)).unwrap();
+    for payload in [b"a".as_slice(), b"b".as_slice(), b"c".as_slice()] {
+        sender.queue_message(payload, 0).unwrap();
+    }
+    let mut output = [Frame::default(); 3];
+    sender.flush(&mut output).unwrap();
+    sender
+        .receive_frame(
+            Frame::Ack(AckFrame {
+                receiver: 2,
+                origin: 1,
+                sequence: 1,
+                ok: false,
+                late: false,
+                skipped: true,
+                cumulative: false,
+                time_misalign: true,
+                has_timestamp: false,
+                missed: 1,
+                rx_ns: 0,
+            }),
+            0,
+        )
+        .unwrap();
+    sender.retry_due(1_000_000).unwrap();
+    assert!(!drain(&mut sender)
+        .iter()
+        .any(|event| matches!(event, CoreEvent::Send(Frame::Data(_)))));
+    assert_eq!(sender.observability_stats().loss_reports_received, 1);
+    assert_eq!(sender.observability_stats().retries_sent, 0);
+}
+
+#[test]
+fn repeated_permanent_gaps_do_not_fill_pending_storage() {
+    let mut core = TestCore::new(Config::new(1)).unwrap();
+    let mut delivered = 0;
+    for base in (0..10).map(|index| index * 10) {
+        for sequence in base + 1..=base + 8 {
+            core.receive_frame(data(2, sequence, 0, false, b"x"), 0)
+                .unwrap();
+        }
+        core.receive_frame(data(2, base + 9, 0, false, b"y"), 0)
+            .unwrap();
+        delivered += delivered_messages(&drain(&mut core)).len();
+    }
+    assert_eq!(delivered, 10);
+}
+
+#[test]
+fn discovery_requests_and_conflict_notification() {
+    let mut core = TestCore::new(Config::new(1)).unwrap();
+    core.request_discovery_id().unwrap();
+    core.request_discovery_established().unwrap();
+    let events = drain(&mut core);
+    assert!(events.iter().any(|event| match event {
+        CoreEvent::Send(Frame::Discovery(discovery)) => discovery.id_request,
+        _ => false,
+    }));
+    assert!(events.iter().any(|event| match event {
+        CoreEvent::Send(Frame::Discovery(discovery)) => discovery.established,
+        _ => false,
+    }));
+
+    let discovery = Frame::Discovery(DiscoveryFrame {
+        sender: 1,
+        established: true,
+        conflict: false,
+        announce_request: false,
+        id_request: false,
+        time_announce: false,
+        retry_ordinal: 0,
+        origin_ns: 0,
+    });
+    core.receive_frame(discovery, 0).unwrap();
+    assert!(drain(&mut core)
+        .iter()
+        .any(|event| matches!(event, CoreEvent::Error { reason: 8, .. })));
+}
+
+#[test]
+fn discovery_id_request_from_peer_gets_established_response() {
+    let mut core = TestCore::new(Config::new(1)).unwrap();
+    core.receive_frame(
+        Frame::Discovery(DiscoveryFrame {
+            sender: 2,
+            established: false,
+            conflict: false,
+            announce_request: false,
+            id_request: true,
+            time_announce: false,
+            retry_ordinal: 0,
+            origin_ns: 0,
+        }),
+        0,
+    )
+    .unwrap();
+    let events = drain(&mut core);
+    assert!(events.iter().any(|event| match event {
+        CoreEvent::Send(Frame::Discovery(discovery)) => {
+            discovery.sender == 1 && discovery.established && !discovery.id_request
+        }
+        _ => false,
+    }));
+    assert!(!events
+        .iter()
+        .any(|event| matches!(event, CoreEvent::Error { .. })));
+}

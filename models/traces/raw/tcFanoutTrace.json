@@ -1,0 +1,3570 @@
+[
+  {
+    "type": "CreateMonitor",
+    "details": {
+      "log": "FanoutTraceFinish was created.",
+      "payload": "null",
+      "monitor": "FanoutTraceFinish",
+      "clock": {
+        "FanoutTraceFinish": 1
+      }
+    }
+  },
+  {
+    "type": "MonitorStateTransition",
+    "details": {
+      "log": "FanoutTraceFinish enters state \u0027Init\u0027.",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "monitor": "FanoutTraceFinish",
+      "clock": {
+        "FanoutTraceFinish": 2
+      }
+    }
+  },
+  {
+    "type": "CreateMonitor",
+    "details": {
+      "log": "CarrotSafety was created.",
+      "payload": "null",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 1
+      }
+    }
+  },
+  {
+    "type": "MonitorStateTransition",
+    "details": {
+      "log": "CarrotSafety enters state \u0027Init\u0027.",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 2
+      }
+    }
+  },
+  {
+    "type": "CreateStateMachine",
+    "details": {
+      "log": "Fanout3Test(1) was created by task \u00272\u0027.",
+      "id": "Fanout3Test(1)",
+      "payload": "null",
+      "clock": {
+        "Fanout3Test(1)": 1
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "Fanout3Test(1) enters state \u0027Init\u0027.",
+      "id": "Fanout3Test(1)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "Fanout3Test(1)": 2
+      }
+    }
+  },
+  {
+    "type": "CreateStateMachine",
+    "details": {
+      "log": "UdpTransport(2) was created by Fanout3Test(1).",
+      "id": "UdpTransport(2)",
+      "creatorName": "Fanout3Test(1)",
+      "creatorType": "Fanout3Test",
+      "payload": "null",
+      "clock": {
+        "UdpTransport(2)": 1
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "UdpTransport(2) enters state \u0027Init\u0027.",
+      "id": "UdpTransport(2)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "UdpTransport(2)": 2
+      }
+    }
+  },
+  {
+    "type": "GotoState",
+    "details": {
+      "log": "UdpTransport(2) is transitioning from state \u0027Init\u0027 to state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "startState": "Init",
+      "endState": "Ready",
+      "payload": "null",
+      "clock": {
+        "UdpTransport(2)": 3
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "UdpTransport(2) exits state \u0027Init\u0027.",
+      "id": "UdpTransport(2)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": false,
+      "clock": {
+        "UdpTransport(2)": 4
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "UdpTransport(2) enters state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "state": "Ready",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "UdpTransport(2)": 5
+      }
+    }
+  },
+  {
+    "type": "CreateStateMachine",
+    "details": {
+      "log": "CoreNode(3) was created by Fanout3Test(1).",
+      "id": "CoreNode(3)",
+      "creatorName": "Fanout3Test(1)",
+      "creatorType": "Fanout3Test",
+      "payload": "null",
+      "clock": {
+        "CoreNode(3)": 1
+      }
+    }
+  },
+  {
+    "type": "CreateStateMachine",
+    "details": {
+      "log": "CoreNode(4) was created by Fanout3Test(1).",
+      "id": "CoreNode(4)",
+      "creatorName": "Fanout3Test(1)",
+      "creatorType": "Fanout3Test",
+      "payload": "null",
+      "clock": {
+        "CoreNode(4)": 1
+      }
+    }
+  },
+  {
+    "type": "CreateStateMachine",
+    "details": {
+      "log": "CoreNode(5) was created by Fanout3Test(1).",
+      "id": "CoreNode(5)",
+      "creatorName": "Fanout3Test(1)",
+      "creatorType": "Fanout3Test",
+      "payload": "null",
+      "clock": {
+        "CoreNode(5)": 1
+      }
+    }
+  },
+  {
+    "type": "CreateStateMachine",
+    "details": {
+      "log": "CoreNode(6) was created by Fanout3Test(1).",
+      "id": "CoreNode(6)",
+      "creatorName": "Fanout3Test(1)",
+      "creatorType": "Fanout3Test",
+      "payload": "null",
+      "clock": {
+        "CoreNode(6)": 1
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027Fanout3Test(1)\u0027 in state \u0027Init\u0027 sent event \u0027eSetObserver with payload (\u003Cobserver:Fanout3Test(1), expected:4, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eSetObserver",
+      "state": "Init",
+      "payload": {
+        "observer": "Fanout3Test(1)",
+        "expected": 4
+      },
+      "sender": "Fanout3Test(1)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "Fanout3Test(1)": 3
+      }
+    }
+  },
+  {
+    "type": "WaitMultipleEvents",
+    "details": {
+      "log": "Fanout3Test(1) is waiting to dequeue an event of type \u0027eTransportReady\u0027 or \u0027PHalt\u0027 in state \u0027Init\u0027.",
+      "id": "Fanout3Test(1)",
+      "payload": "null",
+      "eventTypes": [
+        "eTransportReady",
+        "PHalt"
+      ],
+      "clock": {
+        "Fanout3Test(1)": 4
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(5) enters state \u0027Init\u0027.",
+      "id": "CoreNode(5)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "CoreNode(5)": 2
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(6) enters state \u0027Init\u0027.",
+      "id": "CoreNode(6)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "CoreNode(6)": 2
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(4) enters state \u0027Init\u0027.",
+      "id": "CoreNode(4)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "CoreNode(4)": 2
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSetObserver with payload (\u003Cobserver:Fanout3Test(1), expected:4, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eSetObserver",
+      "state": "Ready",
+      "payload": {
+        "observer": "Fanout3Test(1)",
+        "expected": 4
+      },
+      "clock": {
+        "UdpTransport(2)": 6,
+        "Fanout3Test(1)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(4)\u0027 in state \u0027Init\u0027 sent event \u0027eRegisterNode with payload (\u003Cid:2, node:CoreNode(4), \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eRegisterNode",
+      "state": "Init",
+      "payload": {
+        "id": 2,
+        "node": "CoreNode(4)"
+      },
+      "sender": "CoreNode(4)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(4)": 3
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(4) announced event eDiscoverySent with payload \u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E.",
+      "id": "CoreNode(4)",
+      "event": "eDiscoverySent",
+      "payload": {
+        "kind": 2,
+        "sender": 2,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": 0,
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": 0,
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      },
+      "clock": {
+        "CoreNode(4)": 4
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eDiscoverySent with payload (\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDiscoverySent",
+      "state": "Init",
+      "payload": {
+        "kind": 2,
+        "sender": 2,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": 0,
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": 0,
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      },
+      "sender": "CoreNode(4)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 3,
+        "CoreNode(4)": 4
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eRegisterNode with payload (\u003Cid:2, node:CoreNode(4), \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eRegisterNode",
+      "state": "Ready",
+      "payload": {
+        "id": 2,
+        "node": "CoreNode(4)"
+      },
+      "clock": {
+        "UdpTransport(2)": 7,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(6)\u0027 in state \u0027Init\u0027 sent event \u0027eRegisterNode with payload (\u003Cid:4, node:CoreNode(6), \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eRegisterNode",
+      "state": "Init",
+      "payload": {
+        "id": 4,
+        "node": "CoreNode(6)"
+      },
+      "sender": "CoreNode(6)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(6)": 3
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(6) announced event eDiscoverySent with payload \u003Ckind:2, sender:4, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E.",
+      "id": "CoreNode(6)",
+      "event": "eDiscoverySent",
+      "payload": {
+        "kind": 2,
+        "sender": 4,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": 0,
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": 0,
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      },
+      "clock": {
+        "CoreNode(6)": 4
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eDiscoverySent with payload (\u003Ckind:2, sender:4, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDiscoverySent",
+      "state": "Init",
+      "payload": {
+        "kind": 2,
+        "sender": 4,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": 0,
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": 0,
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      },
+      "sender": "CoreNode(6)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 4,
+        "CoreNode(4)": 4,
+        "CoreNode(6)": 4
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(4)\u0027 in state \u0027Init\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:2, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eSendFrames",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 2,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 2
+      },
+      "sender": "CoreNode(4)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(4)": 5
+      }
+    }
+  },
+  {
+    "type": "GotoState",
+    "details": {
+      "log": "CoreNode(4) is transitioning from state \u0027Init\u0027 to state \u0027Ready\u0027.",
+      "id": "CoreNode(4)",
+      "startState": "Init",
+      "endState": "Ready",
+      "payload": "null",
+      "clock": {
+        "CoreNode(4)": 6
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(4) exits state \u0027Init\u0027.",
+      "id": "CoreNode(4)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": false,
+      "clock": {
+        "CoreNode(4)": 7
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(4) enters state \u0027Ready\u0027.",
+      "id": "CoreNode(4)",
+      "state": "Ready",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "CoreNode(4)": 8
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(3) enters state \u0027Init\u0027.",
+      "id": "CoreNode(3)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "CoreNode(3)": 2
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eRegisterNode with payload (\u003Cid:4, node:CoreNode(6), \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eRegisterNode",
+      "state": "Ready",
+      "payload": {
+        "id": 4,
+        "node": "CoreNode(6)"
+      },
+      "clock": {
+        "UdpTransport(2)": 8,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 3,
+        "CoreNode(6)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(6)\u0027 in state \u0027Init\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:4, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:4, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eSendFrames",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 4,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 4
+      },
+      "sender": "CoreNode(6)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(6)": 5
+      }
+    }
+  },
+  {
+    "type": "GotoState",
+    "details": {
+      "log": "CoreNode(6) is transitioning from state \u0027Init\u0027 to state \u0027Ready\u0027.",
+      "id": "CoreNode(6)",
+      "startState": "Init",
+      "endState": "Ready",
+      "payload": "null",
+      "clock": {
+        "CoreNode(6)": 6
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(6) exits state \u0027Init\u0027.",
+      "id": "CoreNode(6)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": false,
+      "clock": {
+        "CoreNode(6)": 7
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(6) enters state \u0027Ready\u0027.",
+      "id": "CoreNode(6)",
+      "state": "Ready",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "CoreNode(6)": 8
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:2, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eSendFrames",
+      "state": "Ready",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 2,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 2
+      },
+      "clock": {
+        "UdpTransport(2)": 9,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 3
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "id": "UdpTransport(2)",
+      "event": "eDatagramSent",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 2,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "UdpTransport(2)": 10,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 3
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eDatagramSent with payload (\u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDatagramSent",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 2,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 5,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 4,
+        "UdpTransport(2)": 10,
+        "Fanout3Test(1)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 to \u0027CoreNode(6)\u0027.",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          2,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "target": "CoreNode(6)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 11,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 3
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(6)\u0027 dequeued event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(6)",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          2,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CoreNode(6)": 9,
+        "UdpTransport(2)": 11,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:4, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:4, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eSendFrames",
+      "state": "Ready",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 4,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 4
+      },
+      "clock": {
+        "UdpTransport(2)": 12,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:2, sender:4, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "id": "UdpTransport(2)",
+      "event": "eDatagramSent",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 4,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "UdpTransport(2)": 13,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eDatagramSent with payload (\u003Cframes:(\u003Ckind:2, sender:4, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDatagramSent",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 4,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 6,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "UdpTransport(2)": 13,
+        "Fanout3Test(1)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(5)\u0027 in state \u0027Init\u0027 sent event \u0027eRegisterNode with payload (\u003Cid:3, node:CoreNode(5), \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eRegisterNode",
+      "state": "Init",
+      "payload": {
+        "id": 3,
+        "node": "CoreNode(5)"
+      },
+      "sender": "CoreNode(5)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(5)": 3
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(5) announced event eDiscoverySent with payload \u003Ckind:2, sender:3, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E.",
+      "id": "CoreNode(5)",
+      "event": "eDiscoverySent",
+      "payload": {
+        "kind": 2,
+        "sender": 3,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": 0,
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": 0,
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      },
+      "clock": {
+        "CoreNode(5)": 4
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eDiscoverySent with payload (\u003Ckind:2, sender:3, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDiscoverySent",
+      "state": "Init",
+      "payload": {
+        "kind": 2,
+        "sender": 3,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": 0,
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": 0,
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      },
+      "sender": "CoreNode(5)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 7,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "UdpTransport(2)": 13,
+        "Fanout3Test(1)": 3,
+        "CoreNode(5)": 4
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 in state \u0027Init\u0027 sent event \u0027eRegisterNode with payload (\u003Cid:1, node:CoreNode(3), \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eRegisterNode",
+      "state": "Init",
+      "payload": {
+        "id": 1,
+        "node": "CoreNode(3)"
+      },
+      "sender": "CoreNode(3)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(3) announced event eDiscoverySent with payload \u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E.",
+      "id": "CoreNode(3)",
+      "event": "eDiscoverySent",
+      "payload": {
+        "kind": 2,
+        "sender": 1,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": 0,
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": 0,
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      },
+      "clock": {
+        "CoreNode(3)": 4
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eDiscoverySent with payload (\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDiscoverySent",
+      "state": "Init",
+      "payload": {
+        "kind": 2,
+        "sender": 1,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": 0,
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": 0,
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      },
+      "sender": "CoreNode(3)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 8,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "UdpTransport(2)": 13,
+        "Fanout3Test(1)": 3,
+        "CoreNode(5)": 4,
+        "CoreNode(3)": 4
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(5)\u0027 in state \u0027Init\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:3, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:3, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eSendFrames",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 3,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 3
+      },
+      "sender": "CoreNode(5)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(5)": 5
+      }
+    }
+  },
+  {
+    "type": "GotoState",
+    "details": {
+      "log": "CoreNode(5) is transitioning from state \u0027Init\u0027 to state \u0027Ready\u0027.",
+      "id": "CoreNode(5)",
+      "startState": "Init",
+      "endState": "Ready",
+      "payload": "null",
+      "clock": {
+        "CoreNode(5)": 6
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(5) exits state \u0027Init\u0027.",
+      "id": "CoreNode(5)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": false,
+      "clock": {
+        "CoreNode(5)": 7
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(5) enters state \u0027Ready\u0027.",
+      "id": "CoreNode(5)",
+      "state": "Ready",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "CoreNode(5)": 8
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 in state \u0027Init\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eSendFrames",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 1
+      },
+      "sender": "CoreNode(3)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "GotoState",
+    "details": {
+      "log": "CoreNode(3) is transitioning from state \u0027Init\u0027 to state \u0027Ready\u0027.",
+      "id": "CoreNode(3)",
+      "startState": "Init",
+      "endState": "Ready",
+      "payload": "null",
+      "clock": {
+        "CoreNode(3)": 6
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(3) exits state \u0027Init\u0027.",
+      "id": "CoreNode(3)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": false,
+      "clock": {
+        "CoreNode(3)": 7
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(3) enters state \u0027Ready\u0027.",
+      "id": "CoreNode(3)",
+      "state": "Ready",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "CoreNode(3)": 8
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 to \u0027CoreNode(4)\u0027.",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          4,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "target": "CoreNode(4)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 14,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eRegisterNode with payload (\u003Cid:3, node:CoreNode(5), \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eRegisterNode",
+      "state": "Ready",
+      "payload": {
+        "id": 3,
+        "node": "CoreNode(5)"
+      },
+      "clock": {
+        "UdpTransport(2)": 15,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(4)\u0027 dequeued event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(4)",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          4,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CoreNode(4)": 9,
+        "UdpTransport(2)": 14,
+        "Fanout3Test(1)": 3,
+        "CoreNode(6)": 5
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eRegisterNode with payload (\u003Cid:1, node:CoreNode(3), \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eRegisterNode",
+      "state": "Ready",
+      "payload": {
+        "id": 1,
+        "node": "CoreNode(3)"
+      },
+      "clock": {
+        "UdpTransport(2)": 16,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eTransportReady\u0027 to \u0027Fanout3Test(1)\u0027.",
+      "event": "eTransportReady",
+      "state": "Ready",
+      "payload": "null",
+      "sender": "UdpTransport(2)",
+      "target": "Fanout3Test(1)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 17,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "ReceiveEvent",
+    "details": {
+      "log": "\u0027Fanout3Test(1)\u0027 dequeued event \u0027eTransportReady\u0027 and unblocked in state \u0027Init\u0027.",
+      "id": "Fanout3Test(1)",
+      "event": "eTransportReady",
+      "state": "Init",
+      "payload": "null",
+      "wasBlocked": true,
+      "clock": {
+        "Fanout3Test(1)": 5,
+        "UdpTransport(2)": 17,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "Fanout3Test(1) announced event eExpectDeliveries with payload 3.",
+      "id": "Fanout3Test(1)",
+      "event": "eExpectDeliveries",
+      "payload": 3,
+      "clock": {
+        "Fanout3Test(1)": 6,
+        "UdpTransport(2)": 17,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:3, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:3, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eSendFrames",
+      "state": "Ready",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 3,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 3
+      },
+      "clock": {
+        "UdpTransport(2)": 18,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:2, sender:3, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "id": "UdpTransport(2)",
+      "event": "eDatagramSent",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 3,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "UdpTransport(2)": 19,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eDatagramSent with payload (\u003Cframes:(\u003Ckind:2, sender:3, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDatagramSent",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 3,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 9,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "UdpTransport(2)": 19,
+        "Fanout3Test(1)": 3,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 4
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027Fanout3Test(1)\u0027 in state \u0027Init\u0027 sent event \u0027eQueueMessage with payload (\u003Cpayload:(10), originNs:0, \u003E)\u0027 to \u0027CoreNode(3)\u0027.",
+      "event": "eQueueMessage",
+      "state": "Init",
+      "payload": {
+        "payload": [
+          10
+        ],
+        "originNs": 0
+      },
+      "sender": "Fanout3Test(1)",
+      "target": "CoreNode(3)",
+      "isTargetHalted": false,
+      "clock": {
+        "Fanout3Test(1)": 7,
+        "UdpTransport(2)": 17,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 dequeued event \u0027eQueueMessage with payload (\u003Cpayload:(10), originNs:0, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(3)",
+      "event": "eQueueMessage",
+      "state": "Ready",
+      "payload": {
+        "payload": [
+          10
+        ],
+        "originNs": 0
+      },
+      "clock": {
+        "CoreNode(3)": 9,
+        "Fanout3Test(1)": 7,
+        "UdpTransport(2)": 17,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027Fanout3Test(1)\u0027 in state \u0027Init\u0027 sent event \u0027eFlush\u0027 to \u0027CoreNode(3)\u0027.",
+      "event": "eFlush",
+      "state": "Init",
+      "payload": "null",
+      "sender": "Fanout3Test(1)",
+      "target": "CoreNode(3)",
+      "isTargetHalted": false,
+      "clock": {
+        "Fanout3Test(1)": 8,
+        "UdpTransport(2)": 17,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "GotoState",
+    "details": {
+      "log": "Fanout3Test(1) is transitioning from state \u0027Init\u0027 to state \u0027Done\u0027.",
+      "id": "Fanout3Test(1)",
+      "startState": "Init",
+      "endState": "Done",
+      "payload": "null",
+      "clock": {
+        "Fanout3Test(1)": 9,
+        "UdpTransport(2)": 17,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "Fanout3Test(1) exits state \u0027Init\u0027.",
+      "id": "Fanout3Test(1)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": false,
+      "clock": {
+        "Fanout3Test(1)": 10,
+        "UdpTransport(2)": 17,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "Fanout3Test(1) enters state \u0027Done\u0027.",
+      "id": "Fanout3Test(1)",
+      "state": "Done",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "Fanout3Test(1)": 11,
+        "UdpTransport(2)": 17,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 to \u0027CoreNode(4)\u0027.",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "target": "CoreNode(4)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 20,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(4)\u0027 dequeued event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(4)",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CoreNode(4)": 10,
+        "UdpTransport(2)": 20,
+        "Fanout3Test(1)": 3,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 dequeued event \u0027eFlush\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(3)",
+      "event": "eFlush",
+      "state": "Ready",
+      "payload": "null",
+      "clock": {
+        "CoreNode(3)": 10,
+        "Fanout3Test(1)": 8,
+        "UdpTransport(2)": 17,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 in state \u0027Ready\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10), crc:16570, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eSendFrames",
+      "state": "Ready",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10
+            ],
+            "crc": 16570,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 1
+      },
+      "sender": "CoreNode(3)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(3)": 11,
+        "Fanout3Test(1)": 8,
+        "UdpTransport(2)": 17,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 to \u0027CoreNode(6)\u0027.",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "target": "CoreNode(6)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 21,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 to \u0027CoreNode(3)\u0027.",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "target": "CoreNode(3)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 22,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(6)\u0027 dequeued event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(6)",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CoreNode(6)": 10,
+        "UdpTransport(2)": 21,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eSendFrames",
+      "state": "Ready",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 1
+      },
+      "clock": {
+        "UdpTransport(2)": 23,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "id": "UdpTransport(2)",
+      "event": "eDatagramSent",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "UdpTransport(2)": 24,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eDatagramSent with payload (\u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDatagramSent",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 10,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "UdpTransport(2)": 24,
+        "Fanout3Test(1)": 3,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 to \u0027CoreNode(4)\u0027.",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "target": "CoreNode(4)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 25,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 dequeued event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(3)",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          3,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CoreNode(3)": 12,
+        "Fanout3Test(1)": 8,
+        "UdpTransport(2)": 22,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 to \u0027CoreNode(6)\u0027.",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "target": "CoreNode(6)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 26,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(4)\u0027 dequeued event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(4)",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CoreNode(4)": 11,
+        "UdpTransport(2)": 25,
+        "Fanout3Test(1)": 3,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(6)\u0027 dequeued event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(6)",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CoreNode(6)": 11,
+        "UdpTransport(2)": 26,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 to \u0027CoreNode(5)\u0027.",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "target": "CoreNode(5)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 27,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10), crc:16570, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eSendFrames",
+      "state": "Ready",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10
+            ],
+            "crc": 16570,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 1
+      },
+      "clock": {
+        "UdpTransport(2)": 28,
+        "Fanout3Test(1)": 8,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10), crc:16570, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "id": "UdpTransport(2)",
+      "event": "eDatagramSent",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10
+            ],
+            "crc": 16570,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "UdpTransport(2)": 29,
+        "Fanout3Test(1)": 8,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eDatagramSent with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10), crc:16570, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDatagramSent",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10
+            ],
+            "crc": 16570,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 11,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "UdpTransport(2)": 29,
+        "Fanout3Test(1)": 8,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(5)\u0027 dequeued event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 12, 128, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), batched:True, mtu:256, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(5)",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          12,
+          128,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CoreNode(5)": 9,
+        "UdpTransport(2)": 27,
+        "Fanout3Test(1)": 3,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 25, 0, 1, 0, 0, 2, 0, 64, 186, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 10), batched:True, mtu:256, \u003E)\u0027 to \u0027CoreNode(4)\u0027.",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          25,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          64,
+          186,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          10
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "target": "CoreNode(4)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 30,
+        "Fanout3Test(1)": 8,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(4)\u0027 dequeued event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 25, 0, 1, 0, 0, 2, 0, 64, 186, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 10), batched:True, mtu:256, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(4)",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          25,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          64,
+          186,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          10
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CoreNode(4)": 12,
+        "UdpTransport(2)": 30,
+        "Fanout3Test(1)": 8,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(4) announced event eDelivered with payload \u003Csender:1, receiver:2, firstSequence:0, lastSequence:0, payload:(10), originNs:0, complete:True, \u003E.",
+      "id": "CoreNode(4)",
+      "event": "eDelivered",
+      "payload": {
+        "sender": 1,
+        "receiver": 2,
+        "firstSequence": 0,
+        "lastSequence": 0,
+        "payload": [
+          10
+        ],
+        "originNs": 0,
+        "complete": true
+      },
+      "clock": {
+        "CoreNode(4)": 13,
+        "UdpTransport(2)": 30,
+        "Fanout3Test(1)": 8,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "FanoutTraceFinish is processing event \u0027eDelivered with payload (\u003Csender:1, receiver:2, firstSequence:0, lastSequence:0, payload:(10), originNs:0, complete:True, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDelivered",
+      "state": "Init",
+      "payload": {
+        "sender": 1,
+        "receiver": 2,
+        "firstSequence": 0,
+        "lastSequence": 0,
+        "payload": [
+          10
+        ],
+        "originNs": 0,
+        "complete": true
+      },
+      "sender": "CoreNode(4)",
+      "monitor": "FanoutTraceFinish",
+      "clock": {
+        "FanoutTraceFinish": 3,
+        "CoreNode(4)": 13,
+        "UdpTransport(2)": 30,
+        "Fanout3Test(1)": 8,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eDelivered with payload (\u003Csender:1, receiver:2, firstSequence:0, lastSequence:0, payload:(10), originNs:0, complete:True, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDelivered",
+      "state": "Init",
+      "payload": {
+        "sender": 1,
+        "receiver": 2,
+        "firstSequence": 0,
+        "lastSequence": 0,
+        "payload": [
+          10
+        ],
+        "originNs": 0,
+        "complete": true
+      },
+      "sender": "CoreNode(4)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 12,
+        "CoreNode(4)": 13,
+        "CoreNode(6)": 5,
+        "UdpTransport(2)": 30,
+        "Fanout3Test(1)": 8,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(4) announced event eLatencySample with payload \u003Cvalid:False, value:-1, clockSync:False, \u003E.",
+      "id": "CoreNode(4)",
+      "event": "eLatencySample",
+      "payload": {
+        "valid": false,
+        "value": -1,
+        "clockSync": false
+      },
+      "clock": {
+        "CoreNode(4)": 14,
+        "UdpTransport(2)": 30,
+        "Fanout3Test(1)": 8,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eLatencySample with payload (\u003Cvalid:False, value:-1, clockSync:False, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eLatencySample",
+      "state": "Init",
+      "payload": {
+        "valid": false,
+        "value": -1,
+        "clockSync": false
+      },
+      "sender": "CoreNode(4)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 13,
+        "CoreNode(4)": 14,
+        "CoreNode(6)": 5,
+        "UdpTransport(2)": 30,
+        "Fanout3Test(1)": 8,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 25, 0, 1, 0, 0, 2, 0, 64, 186, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 10), batched:True, mtu:256, \u003E)\u0027 to \u0027CoreNode(6)\u0027.",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          25,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          64,
+          186,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          10
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "target": "CoreNode(6)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 31,
+        "Fanout3Test(1)": 8,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(6)\u0027 dequeued event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 25, 0, 1, 0, 0, 2, 0, 64, 186, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 10), batched:True, mtu:256, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(6)",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          25,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          64,
+          186,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          10
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CoreNode(6)": 12,
+        "UdpTransport(2)": 31,
+        "Fanout3Test(1)": 8,
+        "CoreNode(4)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(6) announced event eDelivered with payload \u003Csender:1, receiver:4, firstSequence:0, lastSequence:0, payload:(10), originNs:0, complete:True, \u003E.",
+      "id": "CoreNode(6)",
+      "event": "eDelivered",
+      "payload": {
+        "sender": 1,
+        "receiver": 4,
+        "firstSequence": 0,
+        "lastSequence": 0,
+        "payload": [
+          10
+        ],
+        "originNs": 0,
+        "complete": true
+      },
+      "clock": {
+        "CoreNode(6)": 13,
+        "UdpTransport(2)": 31,
+        "Fanout3Test(1)": 8,
+        "CoreNode(4)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "FanoutTraceFinish is processing event \u0027eDelivered with payload (\u003Csender:1, receiver:4, firstSequence:0, lastSequence:0, payload:(10), originNs:0, complete:True, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDelivered",
+      "state": "Init",
+      "payload": {
+        "sender": 1,
+        "receiver": 4,
+        "firstSequence": 0,
+        "lastSequence": 0,
+        "payload": [
+          10
+        ],
+        "originNs": 0,
+        "complete": true
+      },
+      "sender": "CoreNode(6)",
+      "monitor": "FanoutTraceFinish",
+      "clock": {
+        "FanoutTraceFinish": 4,
+        "CoreNode(4)": 13,
+        "UdpTransport(2)": 31,
+        "Fanout3Test(1)": 8,
+        "CoreNode(6)": 13,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eDelivered with payload (\u003Csender:1, receiver:4, firstSequence:0, lastSequence:0, payload:(10), originNs:0, complete:True, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDelivered",
+      "state": "Init",
+      "payload": {
+        "sender": 1,
+        "receiver": 4,
+        "firstSequence": 0,
+        "lastSequence": 0,
+        "payload": [
+          10
+        ],
+        "originNs": 0,
+        "complete": true
+      },
+      "sender": "CoreNode(6)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 14,
+        "CoreNode(4)": 14,
+        "CoreNode(6)": 13,
+        "UdpTransport(2)": 31,
+        "Fanout3Test(1)": 8,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(6) announced event eLatencySample with payload \u003Cvalid:False, value:-1, clockSync:False, \u003E.",
+      "id": "CoreNode(6)",
+      "event": "eLatencySample",
+      "payload": {
+        "valid": false,
+        "value": -1,
+        "clockSync": false
+      },
+      "clock": {
+        "CoreNode(6)": 14,
+        "UdpTransport(2)": 31,
+        "Fanout3Test(1)": 8,
+        "CoreNode(4)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "CarrotSafety is processing event \u0027eLatencySample with payload (\u003Cvalid:False, value:-1, clockSync:False, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eLatencySample",
+      "state": "Init",
+      "payload": {
+        "valid": false,
+        "value": -1,
+        "clockSync": false
+      },
+      "sender": "CoreNode(6)",
+      "monitor": "CarrotSafety",
+      "clock": {
+        "CarrotSafety": 15,
+        "CoreNode(4)": 14,
+        "CoreNode(6)": 14,
+        "UdpTransport(2)": 31,
+        "Fanout3Test(1)": 8,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 in state \u0027Ready\u0027 sent event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 25, 0, 1, 0, 0, 2, 0, 64, 186, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 10), batched:True, mtu:256, \u003E)\u0027 to \u0027CoreNode(5)\u0027.",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          25,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          64,
+          186,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          10
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "sender": "UdpTransport(2)",
+      "target": "CoreNode(5)",
+      "isTargetHalted": false,
+      "clock": {
+        "UdpTransport(2)": 32,
+        "Fanout3Test(1)": 8,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(5)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(5)\u0027 dequeued event \u0027eWireDatagram with payload (\u003Cbytes:(67, 82, 1, 0, 0, 0, 0, 1, 0, 25, 0, 1, 0, 0, 2, 0, 64, 186, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 10), batched:True, mtu:256, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(5)",
+      "event": "eWireDatagram",
+      "state": "Ready",
+      "payload": {
+        "bytes": [
+          67,
+          82,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          25,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          64,
+          186,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          10
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "CoreNode(5)": 10,
+        "UdpTransport(2)": 32,
+        "Fanout3Test(1)": 8,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(5) announced event eDelivered with payload \u003Csender:1, receiver:3, firstSequence:0, lastSequence:0, payload:(10), originNs:0, complete:True, \u003E.",
+      "id": "CoreNode(5)",
+      "event": "eDelivered",
+      "payload": {
+        "sender": 1,
+        "receiver": 3,
+        "firstSequence": 0,
+        "lastSequence": 0,
+        "payload": [
+          10
+        ],
+        "originNs": 0,
+        "complete": true
+      },
+      "clock": {
+        "CoreNode(5)": 11,
+        "UdpTransport(2)": 32,
+        "Fanout3Test(1)": 8,
+        "CoreNode(4)": 5,
+        "CoreNode(6)": 5,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "FanoutTraceFinish is processing event \u0027eDelivered with payload (\u003Csender:1, receiver:3, firstSequence:0, lastSequence:0, payload:(10), originNs:0, complete:True, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eDelivered",
+      "state": "Init",
+      "payload": {
+        "sender": 1,
+        "receiver": 3,
+        "firstSequence": 0,
+        "lastSequence": 0,
+        "payload": [
+          10
+        ],
+        "originNs": 0,
+        "complete": true
+      },
+      "sender": "CoreNode(5)",
+      "monitor": "FanoutTraceFinish",
+      "clock": {
+        "FanoutTraceFinish": 5,
+        "CoreNode(4)": 13,
+        "UdpTransport(2)": 32,
+        "Fanout3Test(1)": 8,
+        "CoreNode(6)": 13,
+        "CoreNode(5)": 11,
+        "CoreNode(3)": 11
+      }
+    }
+  },
+  {
+    "type": "AssertionFailure",
+    "details": {
+      "log": "Assertion Failed: Trace/TraceFinish.p:27:9 fanout trace export",
+      "error": "Assertion Failed: Trace/TraceFinish.p:27:9 fanout trace export",
+      "payload": "null"
+    }
+  },
+  {
+    "type": "StrategyDescription",
+    "details": {
+      "log": "Found bug using \u0027random\u0027 strategy.",
+      "payload": "null",
+      "strategy": "random",
+      "strategyDescription": "random[seed \u0027123\u0027]"
+    }
+  }
+]

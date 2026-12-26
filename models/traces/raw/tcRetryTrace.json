@@ -1,0 +1,957 @@
+[
+  {
+    "type": "CreateMonitor",
+    "details": {
+      "log": "RetryTraceFinish was created.",
+      "payload": "null",
+      "monitor": "RetryTraceFinish",
+      "clock": {
+        "RetryTraceFinish": 1
+      }
+    }
+  },
+  {
+    "type": "MonitorStateTransition",
+    "details": {
+      "log": "RetryTraceFinish enters state \u0027Init\u0027.",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "monitor": "RetryTraceFinish",
+      "clock": {
+        "RetryTraceFinish": 2
+      }
+    }
+  },
+  {
+    "type": "CreateStateMachine",
+    "details": {
+      "log": "RetryTraceScenario(1) was created by task \u00272\u0027.",
+      "id": "RetryTraceScenario(1)",
+      "payload": "null",
+      "clock": {
+        "RetryTraceScenario(1)": 1
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "RetryTraceScenario(1) enters state \u0027Init\u0027.",
+      "id": "RetryTraceScenario(1)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "RetryTraceScenario(1)": 2
+      }
+    }
+  },
+  {
+    "type": "CreateStateMachine",
+    "details": {
+      "log": "UdpTransport(2) was created by RetryTraceScenario(1).",
+      "id": "UdpTransport(2)",
+      "creatorName": "RetryTraceScenario(1)",
+      "creatorType": "RetryTraceScenario",
+      "payload": "null",
+      "clock": {
+        "UdpTransport(2)": 1
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "UdpTransport(2) enters state \u0027Init\u0027.",
+      "id": "UdpTransport(2)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "UdpTransport(2)": 2
+      }
+    }
+  },
+  {
+    "type": "GotoState",
+    "details": {
+      "log": "UdpTransport(2) is transitioning from state \u0027Init\u0027 to state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "startState": "Init",
+      "endState": "Ready",
+      "payload": "null",
+      "clock": {
+        "UdpTransport(2)": 3
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "UdpTransport(2) exits state \u0027Init\u0027.",
+      "id": "UdpTransport(2)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": false,
+      "clock": {
+        "UdpTransport(2)": 4
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "UdpTransport(2) enters state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "state": "Ready",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "UdpTransport(2)": 5
+      }
+    }
+  },
+  {
+    "type": "CreateStateMachine",
+    "details": {
+      "log": "CoreNode(3) was created by RetryTraceScenario(1).",
+      "id": "CoreNode(3)",
+      "creatorName": "RetryTraceScenario(1)",
+      "creatorType": "RetryTraceScenario",
+      "payload": "null",
+      "clock": {
+        "CoreNode(3)": 1
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027RetryTraceScenario(1)\u0027 in state \u0027Init\u0027 sent event \u0027eQueueMessage with payload (\u003Cpayload:(10, 11, 12, 13), originNs:0, \u003E)\u0027 to \u0027CoreNode(3)\u0027.",
+      "event": "eQueueMessage",
+      "state": "Init",
+      "payload": {
+        "payload": [
+          10,
+          11,
+          12,
+          13
+        ],
+        "originNs": 0
+      },
+      "sender": "RetryTraceScenario(1)",
+      "target": "CoreNode(3)",
+      "isTargetHalted": false,
+      "clock": {
+        "RetryTraceScenario(1)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027RetryTraceScenario(1)\u0027 in state \u0027Init\u0027 sent event \u0027eFlush\u0027 to \u0027CoreNode(3)\u0027.",
+      "event": "eFlush",
+      "state": "Init",
+      "payload": "null",
+      "sender": "RetryTraceScenario(1)",
+      "target": "CoreNode(3)",
+      "isTargetHalted": false,
+      "clock": {
+        "RetryTraceScenario(1)": 4
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027RetryTraceScenario(1)\u0027 in state \u0027Init\u0027 sent event \u0027eRetryDue with payload (2000)\u0027 to \u0027CoreNode(3)\u0027.",
+      "event": "eRetryDue",
+      "state": "Init",
+      "payload": 2000,
+      "sender": "RetryTraceScenario(1)",
+      "target": "CoreNode(3)",
+      "isTargetHalted": false,
+      "clock": {
+        "RetryTraceScenario(1)": 5
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027RetryTraceScenario(1)\u0027 in state \u0027Init\u0027 sent event \u0027eRetryDue with payload (4000)\u0027 to \u0027CoreNode(3)\u0027.",
+      "event": "eRetryDue",
+      "state": "Init",
+      "payload": 4000,
+      "sender": "RetryTraceScenario(1)",
+      "target": "CoreNode(3)",
+      "isTargetHalted": false,
+      "clock": {
+        "RetryTraceScenario(1)": 6
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(3) enters state \u0027Init\u0027.",
+      "id": "CoreNode(3)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "CoreNode(3)": 2
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 in state \u0027Init\u0027 sent event \u0027eRegisterNode with payload (\u003Cid:1, node:CoreNode(3), \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eRegisterNode",
+      "state": "Init",
+      "payload": {
+        "id": 1,
+        "node": "CoreNode(3)"
+      },
+      "sender": "CoreNode(3)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(3) announced event eDiscoverySent with payload \u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E.",
+      "id": "CoreNode(3)",
+      "event": "eDiscoverySent",
+      "payload": {
+        "kind": 2,
+        "sender": 1,
+        "sequence": 0,
+        "chunk": 0,
+        "more": false,
+        "retry": false,
+        "retryOrdinal": 0,
+        "rollover": false,
+        "timeMisalign": false,
+        "payload": [],
+        "crc": 0,
+        "originNs": 0,
+        "receiver": 0,
+        "origin": 0,
+        "ok": false,
+        "late": false,
+        "skipped": false,
+        "cumulative": false,
+        "hasTimestamp": false,
+        "missed": 0,
+        "rxNs": 0,
+        "established": true,
+        "conflict": false,
+        "announceRequest": false,
+        "idRequest": false,
+        "timeAnnounce": false
+      },
+      "clock": {
+        "CoreNode(3)": 4
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eRegisterNode with payload (\u003Cid:1, node:CoreNode(3), \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eRegisterNode",
+      "state": "Ready",
+      "payload": {
+        "id": 1,
+        "node": "CoreNode(3)"
+      },
+      "clock": {
+        "UdpTransport(2)": 6,
+        "CoreNode(3)": 3
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027RetryTraceScenario(1)\u0027 in state \u0027Init\u0027 sent event \u0027eRetryDue with payload (6000)\u0027 to \u0027CoreNode(3)\u0027.",
+      "event": "eRetryDue",
+      "state": "Init",
+      "payload": 6000,
+      "sender": "RetryTraceScenario(1)",
+      "target": "CoreNode(3)",
+      "isTargetHalted": false,
+      "clock": {
+        "RetryTraceScenario(1)": 7
+      }
+    }
+  },
+  {
+    "type": "GotoState",
+    "details": {
+      "log": "RetryTraceScenario(1) is transitioning from state \u0027Init\u0027 to state \u0027Done\u0027.",
+      "id": "RetryTraceScenario(1)",
+      "startState": "Init",
+      "endState": "Done",
+      "payload": "null",
+      "clock": {
+        "RetryTraceScenario(1)": 8
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "RetryTraceScenario(1) exits state \u0027Init\u0027.",
+      "id": "RetryTraceScenario(1)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": false,
+      "clock": {
+        "RetryTraceScenario(1)": 9
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "RetryTraceScenario(1) enters state \u0027Done\u0027.",
+      "id": "RetryTraceScenario(1)",
+      "state": "Done",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "RetryTraceScenario(1)": 10
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 in state \u0027Init\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eSendFrames",
+      "state": "Init",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 1
+      },
+      "sender": "CoreNode(3)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "GotoState",
+    "details": {
+      "log": "CoreNode(3) is transitioning from state \u0027Init\u0027 to state \u0027Ready\u0027.",
+      "id": "CoreNode(3)",
+      "startState": "Init",
+      "endState": "Ready",
+      "payload": "null",
+      "clock": {
+        "CoreNode(3)": 6
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(3) exits state \u0027Init\u0027.",
+      "id": "CoreNode(3)",
+      "state": "Init",
+      "payload": "null",
+      "isEntry": false,
+      "clock": {
+        "CoreNode(3)": 7
+      }
+    }
+  },
+  {
+    "type": "StateTransition",
+    "details": {
+      "log": "CoreNode(3) enters state \u0027Ready\u0027.",
+      "id": "CoreNode(3)",
+      "state": "Ready",
+      "payload": "null",
+      "isEntry": true,
+      "clock": {
+        "CoreNode(3)": 8
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eSendFrames",
+      "state": "Ready",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 1
+      },
+      "clock": {
+        "UdpTransport(2)": 7,
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "id": "UdpTransport(2)",
+      "event": "eDatagramSent",
+      "payload": {
+        "frames": [
+          {
+            "kind": 2,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": false,
+            "payload": [],
+            "crc": 0,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": true,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "UdpTransport(2)": 8,
+        "CoreNode(3)": 5
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 dequeued event \u0027eQueueMessage with payload (\u003Cpayload:(10, 11, 12, 13), originNs:0, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(3)",
+      "event": "eQueueMessage",
+      "state": "Ready",
+      "payload": {
+        "payload": [
+          10,
+          11,
+          12,
+          13
+        ],
+        "originNs": 0
+      },
+      "clock": {
+        "CoreNode(3)": 9,
+        "RetryTraceScenario(1)": 3
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 dequeued event \u0027eFlush\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(3)",
+      "event": "eFlush",
+      "state": "Ready",
+      "payload": "null",
+      "clock": {
+        "CoreNode(3)": 10,
+        "RetryTraceScenario(1)": 4
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 in state \u0027Ready\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eSendFrames",
+      "state": "Ready",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "crc": 34906,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 1
+      },
+      "sender": "CoreNode(3)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(3)": 11,
+        "RetryTraceScenario(1)": 4
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 dequeued event \u0027eRetryDue with payload (2000)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(3)",
+      "event": "eRetryDue",
+      "state": "Ready",
+      "payload": 2000,
+      "clock": {
+        "CoreNode(3)": 12,
+        "RetryTraceScenario(1)": 5
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eSendFrames",
+      "state": "Ready",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "crc": 34906,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 1
+      },
+      "clock": {
+        "UdpTransport(2)": 9,
+        "CoreNode(3)": 11,
+        "RetryTraceScenario(1)": 4
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "id": "UdpTransport(2)",
+      "event": "eDatagramSent",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": false,
+            "retryOrdinal": 0,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "crc": 34906,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "UdpTransport(2)": 10,
+        "CoreNode(3)": 11,
+        "RetryTraceScenario(1)": 4
+      }
+    }
+  },
+  {
+    "type": "SendEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 in state \u0027Ready\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:True, retryOrdinal:1, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "event": "eSendFrames",
+      "state": "Ready",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": true,
+            "retryOrdinal": 1,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "crc": 34906,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 1
+      },
+      "sender": "CoreNode(3)",
+      "target": "UdpTransport(2)",
+      "isTargetHalted": false,
+      "clock": {
+        "CoreNode(3)": 13,
+        "RetryTraceScenario(1)": 5
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:True, retryOrdinal:1, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "id": "UdpTransport(2)",
+      "event": "eSendFrames",
+      "state": "Ready",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": true,
+            "retryOrdinal": 1,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "crc": 34906,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "destination": "null",
+        "broadcast": true,
+        "sender": 1
+      },
+      "clock": {
+        "UdpTransport(2)": 11,
+        "CoreNode(3)": 13,
+        "RetryTraceScenario(1)": 5
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:True, retryOrdinal:1, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "id": "UdpTransport(2)",
+      "event": "eDatagramSent",
+      "payload": {
+        "frames": [
+          {
+            "kind": 0,
+            "sender": 1,
+            "sequence": 0,
+            "chunk": 0,
+            "more": false,
+            "retry": true,
+            "retryOrdinal": 1,
+            "rollover": false,
+            "timeMisalign": true,
+            "payload": [
+              10,
+              11,
+              12,
+              13
+            ],
+            "crc": 34906,
+            "originNs": 0,
+            "receiver": 0,
+            "origin": 0,
+            "ok": false,
+            "late": false,
+            "skipped": false,
+            "cumulative": false,
+            "hasTimestamp": false,
+            "missed": 0,
+            "rxNs": 0,
+            "established": false,
+            "conflict": false,
+            "announceRequest": false,
+            "idRequest": false,
+            "timeAnnounce": false
+          }
+        ],
+        "batched": true,
+        "mtu": 256
+      },
+      "clock": {
+        "UdpTransport(2)": 12,
+        "CoreNode(3)": 13,
+        "RetryTraceScenario(1)": 5
+      }
+    }
+  },
+  {
+    "type": "DequeueEvent",
+    "details": {
+      "log": "\u0027CoreNode(3)\u0027 dequeued event \u0027eRetryDue with payload (4000)\u0027 in state \u0027Ready\u0027.",
+      "id": "CoreNode(3)",
+      "event": "eRetryDue",
+      "state": "Ready",
+      "payload": 4000,
+      "clock": {
+        "CoreNode(3)": 14,
+        "RetryTraceScenario(1)": 6
+      }
+    }
+  },
+  {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(3) announced event eRetryExhausted with payload \u003Csender:1, sequence:0, \u003E.",
+      "id": "CoreNode(3)",
+      "event": "eRetryExhausted",
+      "payload": {
+        "sender": 1,
+        "sequence": 0
+      },
+      "clock": {
+        "CoreNode(3)": 15,
+        "RetryTraceScenario(1)": 6
+      }
+    }
+  },
+  {
+    "type": "MonitorProcessEvent",
+    "details": {
+      "log": "RetryTraceFinish is processing event \u0027eRetryExhausted with payload (\u003Csender:1, sequence:0, \u003E)\u0027 in state \u0027Init\u0027.",
+      "event": "eRetryExhausted",
+      "state": "Init",
+      "payload": {
+        "sender": 1,
+        "sequence": 0
+      },
+      "sender": "CoreNode(3)",
+      "monitor": "RetryTraceFinish",
+      "clock": {
+        "RetryTraceFinish": 3,
+        "CoreNode(3)": 15,
+        "RetryTraceScenario(1)": 6
+      }
+    }
+  },
+  {
+    "type": "AssertionFailure",
+    "details": {
+      "log": "Assertion Failed: Trace/TraceFinish.p:16:7 retry trace export",
+      "error": "Assertion Failed: Trace/TraceFinish.p:16:7 retry trace export",
+      "payload": "null"
+    }
+  },
+  {
+    "type": "StrategyDescription",
+    "details": {
+      "log": "Found bug using \u0027random\u0027 strategy.",
+      "payload": "null",
+      "strategy": "random",
+      "strategyDescription": "random[seed \u0027123\u0027]"
+    }
+  }
+]

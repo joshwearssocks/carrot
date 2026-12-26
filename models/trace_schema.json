@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carrot.local/schemas/trace-0.1.0.json",
+  "title": "Carrot language-neutral conformance trace",
+  "type": "object",
+  "required": ["schemaVersion", "scenarioId", "requirementIds", "bounds", "events"],
+  "properties": {
+    "schemaVersion": { "const": "0.1.0" },
+    "scenarioId": { "type": "string", "minLength": 1 },
+    "requirementIds": {
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    },
+    "bounds": {
+      "type": "object",
+      "required": ["nodes", "maxSteps"],
+      "properties": {
+        "nodes": { "type": "integer", "minimum": 1 },
+        "maxSteps": { "type": "integer", "minimum": 0 },
+        "description": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "schedule": {
+      "type": "object",
+      "properties": {
+        "strategy": { "type": "string" },
+        "seed": { "type": "integer" },
+        "id": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "events": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/event" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "timestamp": {
+      "oneOf": [
+        { "type": "integer", "minimum": 0 },
+        { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" }
+      ]
+    },
+    "event": {
+      "type": "object",
+      "required": ["step", "event", "logicalTime"],
+      "properties": {
+        "step": { "type": "integer", "minimum": 0 },
+        "event": {
+          "type": "string",
+          "enum": [
+            "QUEUE", "FLUSH", "SEND", "DATAGRAM", "FRAME", "DISCOVERY", "DELIVER",
+            "GAP", "ACK", "RETRY", "ERROR", "EXPECT", "METRICS", "BUFFER_ALLOCATE",
+            "BUFFER_SEND_COMPLETE", "BUFFER_DOWNSTREAM_START",
+            "BUFFER_DMA_COMPLETE", "BUFFER_RELEASE"
+          ]
+        },
+        "logicalTime": { "$ref": "#/$defs/timestamp" },
+        "sender": { "type": "integer", "minimum": 0, "maximum": 16383 },
+        "receiver": { "type": "integer", "minimum": 0, "maximum": 16383 },
+        "frame": { "$ref": "#/$defs/frame" },
+        "datagram": { "$ref": "#/$defs/datagram" },
+        "fault": {
+          "type": "string",
+          "enum": [
+            "NONE", "DROP", "DUPLICATE", "REORDER", "DELAY", "CORRUPT",
+            "PARTIAL_SEND", "QUEUE_FULL", "BUFFER_FULL", "CLOCK_SKEW",
+            "ID_CONFLICT"
+          ]
+        },
+        "details": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "frame": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["DATA", "ACK", "DISCOVERY"] },
+        "sender": { "type": "integer", "minimum": 0, "maximum": 16383 },
+        "sequence": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "chunk": { "type": "integer", "minimum": 0 },
+        "more": { "type": "boolean" },
+        "retry": { "type": "boolean" },
+        "retryOrdinal": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "rollover": { "type": "boolean" },
+        "timeMisalign": { "type": "boolean" },
+        "payload": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 255 }
+        },
+        "crc": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "originNs": { "$ref": "#/$defs/timestamp" },
+        "receiver": { "type": "integer", "minimum": 0, "maximum": 16383 },
+        "origin": { "type": "integer", "minimum": 0, "maximum": 16383 },
+        "ok": { "type": "boolean" },
+        "late": { "type": "boolean" },
+        "skipped": { "type": "boolean" },
+        "cumulative": { "type": "boolean" },
+        "hasTimestamp": { "type": "boolean" },
+        "missed": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "rxNs": { "$ref": "#/$defs/timestamp" },
+        "established": { "type": "boolean" },
+        "conflict": { "type": "boolean" },
+        "announceRequest": { "type": "boolean" },
+        "idRequest": { "type": "boolean" },
+        "timeAnnounce": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "datagram": {
+      "type": "object",
+      "required": ["batched", "mtu", "frames"],
+      "properties": {
+        "batched": { "type": "boolean" },
+        "mtu": { "type": "integer", "minimum": 1 },
+        "frames": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/frame" }
+        },
+        "wireBytes": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 255 }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
