@@ -182,6 +182,9 @@ machine NoRetryNackObservabilityTest {
       later = CarrotDataFrame(1, 2, 0, false, false, 0, false, false, FeaturePayload(1, 30), 0);
       send receiver, eFrame, first;
       send receiver, eFrame, later;
+      // R2: frame 2 is within the reorder window, so it is buffered silently;
+      // the loss report follows the reorder timeout, not the first reordering.
+      send receiver, eReorderTimeout, 1;
       send sender, eRetryDue, 1000;
       goto Done;
     }

@@ -45,6 +45,9 @@ machine Gap300Test {
       payload = FeaturePayload(1, 10);
       frame = CarrotDataFrame(1, 300, 0, false, false, 0, false, false, payload, 0);
       send receiver, eFrame, frame;
+      // R2: in-window reordering is silent; the gap is declared on the reorder
+      // timeout, coalesced into one metric event and chunked NACK reports.
+      send receiver, eReorderTimeout, 1;
       goto Done;
     }
   }

@@ -36,7 +36,10 @@ machine CodecSelfTest {
 
       bytes[24] = bytes[24] + 1;
       decoded = CarrotDecodeFrame(bytes);
-      assert !decoded.valid, "Corrupted payload passed CRC validation";
+      // R8.2: payload CRC is a semantic check. The entry still decodes
+      // structurally so batch parsing can continue; the core counts the
+      // failure and never ACKs the frame.
+      assert decoded.valid && !decoded.crcOk, "Corrupted payload CRC not flagged";
 
       info = (receiver = 2, origin = 1, sequence = 7, ok = true, late = false,
         skipped = false, cumulative = false, missed = 0, rxNs = 5678,
@@ -50,7 +53,7 @@ machine CodecSelfTest {
       assert decoded.frame.rxNs == 5678, "ACK timestamp changed";
 
       discoveryInfo = (sender = 1, established = true, conflict = false,
-        announceRequest = false, idRequest = false, timeAnnounce = false,
+        announceRequest = false, idRequest = false,
         retryOrdinal = 3, originNs = 1234);
       discovery = CarrotDiscoveryFrame(discoveryInfo);
       bytes = CarrotEncodeFrame(discovery);

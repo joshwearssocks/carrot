@@ -110,3 +110,97 @@ test tcMany3 [main = Many3Test]:
 
 test tcMany4 [main = Many4Test]:
   assert ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { Many4Test });
+
+// ---------- SPEC_REVIEW resolution scenarios (R1-R10) ----------
+
+test tcDupAckTx [main = DupAckTxTest]:
+  assert FrameAckedTwiceForSequence2, CarrotSafety in (union CarrotCore, CarrotUdp, { DupAckTxTest });
+
+test tcDupAckHybrid [main = DupAckHybridTest]:
+  assert OneCumulativeAck, CarrotSafety in (union CarrotCore, CarrotUdp, { DupAckHybridTest });
+
+test tcDupSilentRx [main = DupSilentRxTest]:
+  assert NoAckSeen, ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { DupSilentRxTest });
+
+test tcDupPendingAck [main = DupPendingAckTest]:
+  assert FrameAckedOnceForSequence2, CarrotSafety in (union CarrotCore, CarrotUdp, { DupPendingAckTest });
+
+test tcCrcDupNoAck [main = CrcDupNoAckTest]:
+  assert BadFrameNeverAcked, BadFrameSeenProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { CrcDupNoAckTest });
+
+test tcHybridF7Release [main = HybridF7ReleaseTest]:
+  assert ReleaseProgress, FrameReleasedOnce, CarrotSafety in (union CarrotCore, CarrotUdp, { HybridF7ReleaseTest });
+
+test param (pLatePolicy in [0, 1, 2])
+  tcLateArrival [main = LateArrivalTest]:
+    assert ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { LateArrivalTest });
+
+test param (pBaseSeq in [0, 65436])
+  tcHalfSpaceBoundary [main = HalfSpaceBoundaryTest]:
+    assert ManyToManyProgress, NoSlotReset, CarrotSafety in (union CarrotCore, CarrotUdp, { HalfSpaceBoundaryTest });
+
+test tcEpochRestart [main = EpochRestartTest]:
+  assert ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { EpochRestartTest });
+
+test tcEpochWrapIdle [main = EpochWrapIdleTest]:
+  assert ManyToManyProgress, RolloverSafety, EpochBitMonotonic, CarrotSafety in (union CarrotCore, CarrotUdp, { EpochWrapIdleTest });
+
+test tcK2Detect [main = K2DetectTest]:
+  assert ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { K2DetectTest });
+
+test tcK2Suppress [main = K2SuppressTest]:
+  assert ManyToManyProgress, NoSlotReset, CarrotSafety in (union CarrotCore, CarrotUdp, { K2SuppressTest });
+
+test tcMultiSenderRestart [main = MultiSenderRestartTest]:
+  assert ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { MultiSenderRestartTest });
+
+test tcReorderSilent [main = ReorderSilentTest]:
+  assert NoGapSeen, NoSlotReset, ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { ReorderSilentTest });
+
+test tcHoldoffCancel [main = HoldoffCancelTest]:
+  assert NoNackSeen, ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { HoldoffCancelTest });
+
+test tcHoldoffReport [main = HoldoffReportTest]:
+  assert NackEventually, CarrotSafety in (union CarrotCore, CarrotUdp, { HoldoffReportTest });
+
+test tcNackRedeclare [main = NackRedeclareTest]:
+  assert RedeclareExactlyTwice, CarrotSafety in (union CarrotCore, CarrotUdp, { NackRedeclareTest });
+
+test tcQueueStall [main = QueueStallTest]:
+  assert NoRetryDatagram, CarrotSafety in (union CarrotCore, CarrotUdp, { QueueStallTest });
+
+test tcFastRetryPacing [main = FastRetryPacingTest]:
+  assert PacedRetriesExactlyTwo, CarrotSafety in (union CarrotCore, CarrotUdp, { FastRetryPacingTest });
+
+test tcTwoReceiverRelease [main = TwoReceiverReleaseTest]:
+  assert TwoReceiverRelease, FrameReleasedOnce, CarrotSafety in (union CarrotCore, CarrotUdp, { TwoReceiverReleaseTest });
+
+test tcNonParticipantRelease [main = NonParticipantReleaseTest]:
+  assert ReleaseProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { NonParticipantReleaseTest });
+
+test tcReceiverStale [main = ReceiverStaleTest]:
+  assert ReceiverStaleProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { ReceiverStaleTest });
+
+test tcInitialSeqAccounting [main = InitialSeqAccountingTest]:
+  assert ManyToManyProgress, FrameReleasedOnce, EpochBitMonotonic, CarrotSafety in (union CarrotCore, CarrotUdp, { InitialSeqAccountingTest });
+
+test tcDiscMatrix [main = DiscMatrixTest]:
+  assert DiscResponseMatrix, CarrotSafety in (union CarrotCore, CarrotUdp, { DiscMatrixTest });
+
+test tcCandidateBackoff [main = CandidateBackoffTest]:
+  assert RebindProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { CandidateBackoffTest });
+
+test tcChangeIdReject [main = ChangeIdRejectTest]:
+  assert ChangeIdReject, CarrotSafety in (union CarrotCore, CarrotUdp, { ChangeIdRejectTest });
+
+test tcChangeIdAccept [main = ChangeIdAcceptTest]:
+  assert ChangeIdAccept, CarrotSafety in (union CarrotCore, CarrotUdp, { ChangeIdAcceptTest });
+
+test tcSameIdDataConflict [main = SameIdDataConflictTest]:
+  assert SameIdConflictProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { SameIdDataConflictTest });
+
+test tcPresenceAudit [main = PresenceAuditTest]:
+  assert PresenceAudit, CarrotSafety in (union CarrotCore, CarrotUdp, { PresenceAuditTest });
+
+test tcBatchIsolation [main = BatchIsolationTest]:
+  assert BatchEntryIsolation, CarrotSafety in (union CarrotCore, CarrotUdp, { BatchIsolationTest });

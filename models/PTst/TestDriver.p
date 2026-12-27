@@ -5,6 +5,16 @@ fun WaitForParticipantCount(transport: UdpTransport, observer: machine, expected
   }
 }
 
+// Blocks until one feedback frame destined for the given origin has been
+// routed by the transport, so scenario timings are enqueued after the
+// sender has demonstrably entered its participant/feedback phase.
+fun WaitForAckFor(transport: UdpTransport, observer: machine, origin: int) {
+  send transport, eWatchAck, (observer = observer, origin = origin);
+  receive {
+    case eAckRouted: { }
+  }
+}
+
 fun WaitForTransport(transport: UdpTransport, observer: machine) {
   send transport, eSetObserver, (observer = observer, expected = 2);
   receive {

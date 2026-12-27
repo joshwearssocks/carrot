@@ -10,6 +10,10 @@ machine UdpTransport {
   var readySent: bool;
   var partialEnabled: bool;
   var failAfter: int;
+  var ackObserver: machine;
+  var ackWatchOrigin: int;
+  var ackWatching: bool;
+  var ackSeenOrigin: int;
 
   start state Init {
     entry(config: (mtu: int, batchEnabled: bool, dropEnabled: bool)) {
@@ -21,6 +25,9 @@ machine UdpTransport {
       readySent = false;
       partialEnabled = false;
       failAfter = 0;
+      ackWatchOrigin = -1;
+      ackWatching = false;
+      ackSeenOrigin = -1;
       goto Ready;
     }
   }
@@ -56,6 +63,25 @@ machine UdpTransport {
     on eSendAck do (frame: tCarrotFrame) {
       SendAckDatagram(frame);
     }
+
+    on eWatchAck do (registration: (observer: machine, origin: int)) {
+      ackObserver = registration.observer;
+      ackWatchOrigin = registration.origin;
+      if (ackSeenOrigin == registration.origin) {
+        // feedback was already routed before the watch was installed
+        ackWatching = false;
+        ackSeenOrigin = -1;
+        send ackObserver, eAckRouted;
+      } else {
+        ackWatching = true;
+      }
+    }
+
+    // Checkpoints routed through the transport are ordered after all earlier
+    // datagram emissions; re-announce them for monitors.
+    on eMarker do (ignored: int) { }
+
+    on eScenarioEnd do (ignored: int) { }
   }
 
   fun MaybeReady() {
@@ -144,6 +170,16 @@ machine UdpTransport {
       sender = frame.receiver
     );
     EmitDatagram(datagram, request);
+    // Notify only after the feedback datagram has been enqueued on the wire,
+    // so a watcher's follow-up events are ordered behind it in the target
+    // node's FIFO queue.
+    if (ackWatching && frame.origin == ackWatchOrigin) {
+      ackWatching = false;
+      ackSeenOrigin = -1;
+      send ackObserver, eAckRouted;
+    } else if (frame.origin >= 0) {
+      ackSeenOrigin = frame.origin;
+    }
   }
 
   fun EmitDatagram(datagram: tCarrotDatagram, request: tSendRequest) {

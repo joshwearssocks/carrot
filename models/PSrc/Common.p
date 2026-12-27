@@ -31,8 +31,7 @@ type tCarrotFrame = (
   established: bool,
   conflict: bool,
   announceRequest: bool,
-  idRequest: bool,
-  timeAnnounce: bool
+  idRequest: bool
 );
 
 type tAckInfo = (
@@ -55,7 +54,6 @@ type tDiscoveryInfo = (
   conflict: bool,
   announceRequest: bool,
   idRequest: bool,
-  timeAnnounce: bool,
   retryOrdinal: int,
   originNs: int
 );
@@ -87,7 +85,11 @@ type tCarrotConfig = (
   discoveryRetryPeriodUs: int,
   discoveryMaxRetries: int,
   discoveryBackoffMinUs: int,
-  discoveryBackoffMaxUs: int
+  discoveryBackoffMaxUs: int,
+  nackReportDelayUs: int,
+  nackDelayDeadlinePct: int,
+  historyOverride: int,
+  receiverLivenessTimeoutUs: int
 );
 
 type tCarrotDatagram = (
@@ -176,6 +178,8 @@ event eRegisterNode: (id: int, node: machine);
 event eUnregisterNode: int;
 event eSetObserver: (observer: machine, expected: int);
 event eTransportReady;
+event eWatchAck: (observer: machine, origin: int);
+event eAckRouted;
 event eSetPartial: (enabled: bool, after: int);
 event eSendResult: tSendResult;
 event eFrameError: tFrameError;
@@ -184,7 +188,30 @@ event eRetryExhausted: tRetryExhausted;
 event eDiscoverySent: tCarrotFrame;
 event eLatencySample: tLatencySample;
 event eExpectDeliveries: int;
+event eExpectReleases: int;
 event eCodecTrace: tCodecTrace;
+
+// Resolution-model events (SPEC_REVIEW R1-R10).
+// R2: unified poll(now) entry point absorbing retry/reorder/gap/discovery timers.
+event ePoll: int;
+// R6.5: application-driven re-ID, legal only at quiescence.
+event eChangeId: int;
+// R6 + addendum: ID-safety conflict detection event (never a silent drop).
+event eIdConflict: (id: int, peer: int, reason: int);
+// R6.2: presence-by-events; one event per observed discovery frame.
+event eDiscoveryObserved: tDiscoveryInfo;
+// R1/R10.2: sender released a retained frame (all tracked receivers acknowledged).
+event eFrameReleased: (sender: int, sequence: int);
+// R1 open question 2: tracked receiver stopped feeding back.
+event eReceiverStale: (receiver: int, sinceNs: int);
+// R4/R8: CRC-invalid frame observed (never ACKed).
+event eBadFrameSeen: (origin: int, sequence: int);
+// R5: receiver reset all slot state for an origin (atomic, per-origin).
+event eSlotReset: (origin: int, receiver: int, expected: int, epochBit: bool);
+// Generic scenario-end marker for negative monitors.
+event eScenarioEnd: int;
+// Scenario checkpoint; monitors assert the carried expected value holds here.
+event eMarker: int;
 
 fun CarrotEmptyFrame(): tCarrotFrame {
   var frame: tCarrotFrame;
@@ -248,7 +275,6 @@ fun CarrotDiscoveryFrame(info: tDiscoveryInfo): tCarrotFrame {
   frame.conflict = info.conflict;
   frame.announceRequest = info.announceRequest;
   frame.idRequest = info.idRequest;
-  frame.timeAnnounce = info.timeAnnounce;
   frame.retryOrdinal = info.retryOrdinal;
   frame.originNs = info.originNs;
   return frame;
@@ -476,5 +502,24 @@ fun CarrotDefaultConfig(id: int): tCarrotConfig {
   config.discoveryMaxRetries = 2;
   config.discoveryBackoffMinUs = 100000;
   config.discoveryBackoffMaxUs = 900000;
+  // R2 holdoff: default 0 in the model so baseline scenarios keep immediate
+  // reporting; holdoff scenarios opt in explicitly (spec default is 100 us).
+  config.nackReportDelayUs = 0;
+  config.nackDelayDeadlinePct = 10;
+  // R4: 0 = computed minimum RETRY_WINDOW + REORDER_WINDOW + margin.
+  config.historyOverride = 0;
+  config.receiverLivenessTimeoutUs = 0;
   return config;
+}
+
+fun CarrotDatagramHasData(datagram: tCarrotDatagram): bool {
+  var i: int;
+  i = 0;
+  while (i < sizeof(datagram.frames)) {
+    if (datagram.frames[i].kind == DATA_FRAME) {
+      return true;
+    }
+    i = i + 1;
+  }
+  return false;
 }

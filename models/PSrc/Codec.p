@@ -3,12 +3,15 @@
 
 type tDecodeResult = (
   valid: bool,
+  crcOk: bool,
   frame: tCarrotFrame,
   consumed: int
 );
 
 type tDatagramDecodeResult = (
   valid: bool,
+  crcOk: bool,
+  badEntries: int,
   datagram: tCarrotDatagram
 );
 
@@ -185,9 +188,7 @@ fun CarrotEncodeFrame(frame: tCarrotFrame): seq[int] {
     if (frame.idRequest) {
       flags = flags + 8;
     }
-    if (frame.timeAnnounce) {
-      flags = flags + 16;
-    }
+    // R7: TIME_ANNOUNCE (bit 4) deleted; discovery bits 4..7 reserved.
     result = CarrotAppendPayload(result, CarrotU8(flags));
     result = CarrotAppendPayload(result, CarrotU8(frame.retryOrdinal));
     result = CarrotAppendPayload(result, CarrotU64(frame.originNs));
@@ -211,7 +212,7 @@ fun CarrotDecodeFrame(bytes: seq[int]): tDecodeResult {
   var missed: int;
   var rxNs: int;
   var retryOrdinal: int;
-  result = (valid = false, frame = CarrotEmptyFrame(), consumed = 0);
+  result = (valid = false, crcOk = false, frame = CarrotEmptyFrame(), consumed = 0);
   if (sizeof(bytes) < 2) {
     return result;
   }
@@ -251,17 +252,16 @@ fun CarrotDecodeFrame(bytes: seq[int]): tDecodeResult {
     frame.sequence = sequence;
     frame.retry = CarrotBitSet(flags, 0);
     frame.timeMisalign = CarrotBitSet(flags, 1);
-    frame.rollover = CarrotBitSet(flags, 2);
+        frame.rollover = CarrotBitSet(flags, 2);
     frame.more = CarrotBitSet(flags, 3);
     frame.retryOrdinal = retryOrdinal;
     frame.crc = crc;
     frame.originNs = originNs;
     frame.chunk = chunk;
     frame.payload = CarrotSlicePayload(bytes, 24, chunkSize);
-    if (frame.crc != CarrotCrc(frame.payload)) {
-      return result;
-    }
-    result = (valid = true, frame = frame, consumed = sizeof(bytes));
+    // R8.2: payload CRC is a semantic check, not an envelope check. The frame
+    // decodes structurally; the core counts the CRC failure and never ACKs it.
+    result = (valid = true, crcOk = frame.crc == CarrotCrc(frame.payload), frame = frame, consumed = sizeof(bytes));
     return result;
   }
 
@@ -300,7 +300,7 @@ fun CarrotDecodeFrame(bytes: seq[int]): tDecodeResult {
     if (frame.skipped && frame.ok) {
       return result;
     }
-    result = (valid = true, frame = frame, consumed = sizeof(bytes));
+    result = (valid = true, crcOk = true, frame = frame, consumed = sizeof(bytes));
     return result;
   }
 
@@ -310,17 +310,16 @@ fun CarrotDecodeFrame(bytes: seq[int]): tDecodeResult {
   flags = bytes[2];
   retryOrdinal = bytes[3];
   originNs = CarrotReadU64(bytes, 4);
-  if (flags >= 32) {
+  if (flags >= 16) {
     return result;
   }
   frame.established = CarrotBitSet(flags, 0);
   frame.conflict = CarrotBitSet(flags, 1);
   frame.announceRequest = CarrotBitSet(flags, 2);
   frame.idRequest = CarrotBitSet(flags, 3);
-  frame.timeAnnounce = CarrotBitSet(flags, 4);
   frame.retryOrdinal = retryOrdinal;
   frame.originNs = originNs;
-  result = (valid = true, frame = frame, consumed = sizeof(bytes));
+  result = (valid = true, crcOk = true, frame = frame, consumed = sizeof(bytes));
   return result;
 }
 
@@ -362,8 +361,9 @@ fun CarrotDecodeDatagram(bytes: seq[int], batched: bool, mtu: int): tDatagramDec
   var count: int;
   var frameLength: int;
   var offset: int;
+  var bad: int;
   var i: int;
-  result = (valid = false, datagram = (frames = default(seq[tCarrotFrame]), batched = batched, mtu = mtu));
+  result = (valid = false, crcOk = false, badEntries = 0, datagram = (frames = default(seq[tCarrotFrame]), batched = batched, mtu = mtu));
 
   if (!batched) {
     frameResult = CarrotDecodeFrame(bytes);
@@ -374,7 +374,7 @@ fun CarrotDecodeDatagram(bytes: seq[int], batched: bool, mtu: int): tDatagramDec
     if (CarrotDatagramWireSize(datagram) > mtu) {
       return result;
     }
-    return (valid = true, datagram = datagram);
+    return (valid = true, crcOk = frameResult.crcOk, badEntries = 0, datagram = datagram);
   }
 
   if (sizeof(bytes) < 8) {
@@ -388,6 +388,7 @@ fun CarrotDecodeDatagram(bytes: seq[int], batched: bool, mtu: int): tDatagramDec
     return result;
   }
   frames = default(seq[tCarrotFrame]);
+  bad = 0;
   offset = 8;
   i = 0;
   while (i < count) {
@@ -397,13 +398,17 @@ fun CarrotDecodeDatagram(bytes: seq[int], batched: bool, mtu: int): tDatagramDec
     frameLength = CarrotReadU16(bytes, offset);
     offset = offset + 2;
     if (frameLength == 0 || offset + frameLength > sizeof(bytes)) {
+      // Structural envelope failure: entry length unusable for re-synchronization.
       return result;
     }
     frameResult = CarrotDecodeFrame(CarrotSlicePayload(bytes, offset, frameLength));
     if (!frameResult.valid || frameResult.consumed != frameLength) {
-      return result;
+      // R8.2: semantic entry failure. frame_length remains authoritative for
+      // skipping; drop this entry, count it, and continue with later entries.
+      bad = bad + 1;
+    } else {
+      frames += (sizeof(frames), frameResult.frame);
     }
-    frames += (sizeof(frames), frameResult.frame);
     offset = offset + frameLength;
     i = i + 1;
   }
@@ -414,5 +419,5 @@ fun CarrotDecodeDatagram(bytes: seq[int], batched: bool, mtu: int): tDatagramDec
   if (CarrotDatagramWireSize(datagram) > mtu) {
     return result;
   }
-  return (valid = true, datagram = datagram);
+  return (valid = true, crcOk = true, badEntries = bad, datagram = datagram);
 }

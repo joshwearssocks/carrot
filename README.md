@@ -4,13 +4,12 @@ Carrot is a lightweight, transport-independent communication protocol for logica
 
 ## Protocol features
 
-- Data, acknowledgement/loss-report, and discovery frames with explicit big-endian encoding and payload CRC-16.
-- 14-bit participant IDs, 16-bit sequence numbers, duplicate suppression, reordering, gap detection, and sequence rollover.
-- Message fragmentation and reassembly, bounded queues and windows, queue/flush APIs, and incomplete-message timeouts.
-- RX, TX, and hybrid observability. Retry is independent of observability; the reliable preset supports TX/hybrid retry-until-ACK with backpressure.
-- Latency metrics, deadlines, and `DROP`, `ALL`, and `LATEST` stale-data policies. Sequence and recovery features continue without clock synchronization.
-- Static or dynamic participant discovery, announcements, ID requests, and conflict reporting.
-- Caller-provided buffers and pools with no operating-system or heap-allocation requirement for the fixed-buffer core API.
+- **Participant discovery** — participants join a channel with static or dynamically assigned IDs, with announcements, peer discovery, and conflict detection reported to the application.
+- **Always-on observability** — every mode tracks per-sender loss, duplicates, reordering, gaps, incomplete messages, and RX latency statistics. Senders can additionally collect per-frame ACKs, cumulative ACKs, or loss reports. Sequence-based observability works without clock synchronization; latency reporting degrades gracefully when clocks are unsynchronized.
+- **Retries and reliability** — retransmission is independent of the observability mode: senders can act on loss reports and retry unacknowledged frames on a configurable budget, with explicit notification when a frame is exhausted. The reliable preset retries until acknowledged and applies backpressure rather than silently dropping frames.
+- **Latency-aware QoS** — each channel has a maximum-latency target and a stale-data policy (`DROP`, `ALL`, or `LATEST`) that governs whether late or superseded messages are delivered.
+- **Fragmentation** — messages larger than the transport's frame limit are split and reassembled transparently; partial messages are never delivered as complete, and incomplete assemblies are reported or time out.
+- **Embedded-friendly core** — single-threaded, no operating system or heap allocation required; all buffers are caller-provided so the memory footprint is fixed and configurable per channel.
 
 ## Implemented transports
 

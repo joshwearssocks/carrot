@@ -67,4 +67,39 @@ run_test tcLargeGap 60
 run_test tcNoRetryNackObservability 60
 run_test tcAckSuppressesRetry 60
 
+# SPEC_REVIEW resolution scenarios (R1-R10), 2026-07-27.
+run_test tcDupAckTx
+run_test tcDupAckHybrid
+run_test tcDupSilentRx
+run_test tcDupPendingAck
+run_test tcCrcDupNoAck
+run_test tcHybridF7Release
+run_test tcLateArrival___pLatePolicy_0
+run_test tcLateArrival___pLatePolicy_1
+run_test tcLateArrival___pLatePolicy_2
+run_test tcHalfSpaceBoundary___pBaseSeq_0
+run_test tcHalfSpaceBoundary___pBaseSeq_65436
+run_test tcEpochRestart
+run_test tcEpochWrapIdle
+run_test tcK2Detect
+run_test tcK2Suppress
+run_test tcMultiSenderRestart
+run_test tcReorderSilent
+run_test tcHoldoffCancel
+run_test tcHoldoffReport
+run_test tcNackRedeclare
+run_test tcQueueStall
+run_test tcFastRetryPacing
+run_test tcTwoReceiverRelease
+run_test tcNonParticipantRelease
+run_test tcReceiverStale
+run_test tcInitialSeqAccounting
+run_test tcDiscMatrix
+run_test tcCandidateBackoff
+run_test tcChangeIdReject
+run_test tcChangeIdAccept
+run_test tcSameIdDataConflict
+run_test tcPresenceAudit
+run_test tcBatchIsolation
+
 printf '\nAll bounded PEx scenarios completed without bugs.\n'

@@ -1,10 +1,18 @@
 // Language-neutral safety monitors for the abstract Carrot model.
-spec CarrotSafety observes eDelivered, eDatagramSent, eGapDetected, eFrameError, eAckSent, eDiscoverySent, eLatencySample {
+spec CarrotSafety observes eDelivered, eDatagramSent, eGapDetected, eFrameError, eAckSent, eDiscoverySent, eLatencySample, eSlotReset {
   var delivered: map[int, map[int, set[int]]];
   var originals: map[int, tCarrotFrame];
   var latest: map[int, tCarrotFrame];
 
   start state Init {
+    // R5: a slot reset starts a new instance for one origin; its sequence numbers
+    // legitimately restart, so the no-redelivery key is cleared for that pair only.
+    on eSlotReset do (reset: (origin: int, receiver: int, expected: int, epochBit: bool)) {
+      if (reset.origin in delivered && reset.receiver in delivered[reset.origin]) {
+        delivered[reset.origin] -= (reset.receiver);
+      }
+    }
+
     on eDelivered do (message: tCarrotMessage) {
       if (!(message.sender in delivered)) {
         delivered[message.sender] = default(map[int, set[int]]);
@@ -77,6 +85,11 @@ spec CarrotSafety observes eDelivered, eDatagramSent, eGapDetected, eFrameError,
       }
       if (frame.cumulative) {
         assert !frame.skipped, "Cumulative ACK marked as a loss report";
+        // R4: a duplicate/late-triggered watermark ACK is honest without a
+        // per-frame OK bit; only frame ACKs must assert RX_OK.
+      } else if (frame.ok || frame.late || frame.skipped) {
+      } else {
+        assert false, "Frame ACK without RX_OK, late, or loss markers";
       }
     }
 

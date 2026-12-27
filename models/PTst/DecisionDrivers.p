@@ -14,7 +14,7 @@ machine DiscoveryPeriodZeroTest {
       send node, eDiscoveryWindowElapsed, 1;
       send node, eDiscoveryWindowElapsed, 1;
       info = (sender = 2, established = false, conflict = false, announceRequest = true,
-        idRequest = false, timeAnnounce = false, retryOrdinal = 0, originNs = 0);
+        idRequest = false, retryOrdinal = 0, originNs = 0);
       frame = CarrotDiscoveryFrame(info);
       send node, eFrame, frame;
       goto Done;

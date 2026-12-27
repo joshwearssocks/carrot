@@ -181,10 +181,17 @@ machine DiscoveryCollisionTest {
       nodeConfig = CarrotDefaultConfig(1);
       nodeConfig.dynamicDiscovery = true;
       node = new CoreNode((config = nodeConfig, transport = transport));
-      info = (sender = 1, established = false, conflict = false, announceRequest = false,
-        idRequest = true, timeAnnounce = false, retryOrdinal = 0, originNs = 0);
+      // R6: a candidate never responds to probes. A real collision appears as an
+      // established announcement for the candidate's ID: abandon, back off within
+      // [DISCOVERY_BACKOFF_MIN_US, MAX], then re-enter as a fresh candidate.
+      info = (sender = 1, established = true, conflict = false, announceRequest = false,
+        idRequest = false, retryOrdinal = 0, originNs = 0);
       frame = CarrotDiscoveryFrame(info);
       send node, eFrame, frame;
+      // Before the backoff minimum there must be no rebind; after the maximum the
+      // fresh candidate probe must appear.
+      send node, ePoll, 50000000;
+      send node, ePoll, 2000000000;
       goto Done;
     }
   }
@@ -211,15 +218,15 @@ machine DiscoveryTest {
       WaitForTransport(transport, this);
       send first, eDiscoveryWindowElapsed, 1;
       info = (sender = 1, established = true, conflict = false, announceRequest = false,
-        idRequest = false, timeAnnounce = false, retryOrdinal = 0, originNs = 0);
+        idRequest = false, retryOrdinal = 0, originNs = 0);
       frame = CarrotDiscoveryFrame(info);
       send first, eFrame, frame;
       info = (sender = 1, established = false, conflict = false, announceRequest = true,
-        idRequest = false, timeAnnounce = false, retryOrdinal = 0, originNs = 0);
+        idRequest = false, retryOrdinal = 0, originNs = 0);
       frame = CarrotDiscoveryFrame(info);
       send second, eFrame, frame;
       info = (sender = 1, established = false, conflict = false, announceRequest = false,
-        idRequest = true, timeAnnounce = false, retryOrdinal = 0, originNs = 0);
+        idRequest = true, retryOrdinal = 0, originNs = 0);
       frame = CarrotDiscoveryFrame(info);
       send second, eFrame, frame;
       goto Done;
