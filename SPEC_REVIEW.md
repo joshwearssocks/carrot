@@ -932,3 +932,23 @@ not protocol behavior — the same host takes the identical stream at 0 % loss
 with an 8 MiB effective buffer. Reliable receiver-liveness events fire for
 discovery-announced peers with no data traffic; that is the R1 membership
 rule working as specified.
+
+### WiFi client path (this laptop, `wlo1`, two wired servers)
+
+| scenario | result |
+|---|---|
+| broadcast RX, ai(id 2)+zen(id 3) flood, 1024 B | client took ~95 Mbps of ~2 Gbps offered; 90 % loss honestly reported; **0 false duplicates from two simultaneous servers** (per-`(sender, sequence)` tracking); zen STATS datagram lost in teardown congestion under default retries (survives with more retries) |
+| broadcast RX, single server, 1400 B | ~94 Mbps downlink, 89.7 % loss, server-side 0 % |
+| read, **TX reliable**, WiFi uplink → ai | 10 000/10 000, 32 retries, final 0 % at both ends, `tx_unconfirmed=0`; throughput RTT-bound at ~13 Mbps |
+| read, **hybrid reliable**, WiFi uplink → zen | 10 000/10 000, 40 retries, watermark-ACK release, final 0 %, `tx_unconfirmed=0` |
+| read, RX strategy + retry, 1024 B, → ai | 196 Mbps uplink, server 0 % loss; client retry cache evicted 9 992 entries before NACKs returned — the specified bounded best-effort RX cache behavior, not exhaustion |
+| echo, dynamic discovery (no `--id`) | 185/200 echoes back over WiFi, 7.5 % loss reported, RTT table printed |
+
+Observations: this WiFi link sustains ≥95 Mbps multicast receive and ~196 Mbps
+unicast-ish multicast send to wired hosts (better than the <40 Mbps planning
+note). Reliable presets behave identically over WiFi and wire (zero final
+loss), at the cost of RTT-bounded throughput because the default retry window
+is small relative to the ~10 ms WiFi RTT. RX-strategy senders intentionally
+cannot recover on high-RTT paths because their bounded cache has evicted the
+reported sequences — matches the spec's "RX retry is best-effort only".
+`kube` remained unreachable throughout and stays untested.
