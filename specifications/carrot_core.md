@@ -268,7 +268,7 @@ Receivers classify each valid data frame using the sticky epoch bit and the half
 3. **Epoch bit `0 → 1`** — wrap of the continuing instance. Shift the tracked bit and continue.
 4. **Bit unchanged, forward half-space** — normal in-order/reorder processing.
 5. **Bit unchanged, backward half-space** — duplicate-or-late handling per 7.4. One exception, the consecutive-run rule: two or more consecutive non-retry frames that each advance within the backward half-space (each exactly one past the previous) MUST be treated as a new instance and reset the slot. `TX_RETRY` frames are exempt, so ordinary retransmission cannot drive the detector. This covers a restarted instance inside the epoch bit's blind spot (restarted before ever wrapping). One backward frame alone MUST NOT reset.
-6. **`ID_ESTABLISHED` observed for the origin** (discovery) — MUST reset that origin's slot (normative redundancy for the case where the receiver misses the new instance's first frame).
+6. **`ID_ESTABLISHED` observed for the origin** (discovery) — MUST NOT reset live per-origin state; periodic announcements would otherwise erase state on every hello. Observing it MAY pre-create a clean slot for an origin that has no state yet, and for a reliable sender it joins that origin to the tracked-receiver set (7.6). Slot resets arise only from rules 1 and 5; a receiver that misses the new instance's first frame is covered by the epoch-bit and consecutive-run rules, not by the announcement itself.
 
 Duplicate/recognition and release-assist ACK emission per 7.4 apply only when the frame's epoch bit matches the receiver's tracked bit for that origin. A bit-mismatched stale frame is discarded silently under this rule — it can never release or reset the current instance's state.
 

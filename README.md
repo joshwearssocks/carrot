@@ -37,6 +37,45 @@ File-transfer and chat application profiles and implementations remain future wo
 - [Core protocol](specifications/carrot_core.md)
 - [Ethernet/UDP multicast transport](specifications/udp_multicast_transport.md)
 - [Performance benchmarking application](specifications/performance_benchmark_tool.md)
+- [UDP unicast transport profile](specifications/udp_unicast_transport.md) (draft)
+- [File transfer protocol](specifications/file_transfer.md) (draft)
+
+## Open work
+
+Carried forward from the specification review and adversarial audit (both
+resolved in full; retained in git history under `SPEC_REVIEW.md` and
+`FINDINGS.md`):
+
+**Open protocol decisions**
+
+- Message total-length declaration in the first chunk: enables receiver
+  pre-validation of reassembly capacity and buffer-full rejection before
+  assembly starts. Wire change needing its own design pass.
+- Reserved frame type `3`: decide whether it is the security/authentication
+  profile or the generic extension frame rather than leaving both unclaimed.
+
+**Efficiency backlog** (non-normative performance work)
+
+- Batch pacing in the benchmark rate limiter (per-interval burst quota) to
+  raise the packets-per-second ceiling.
+- `recvmmsg`/`sendmmsg` syscall batching in the transport RX/TX loops.
+- `SO_TIMESTAMPING` (hardware where available) so receive-ingress timestamps
+  and latency benchmarks separate clock skew from socket-queue delay.
+- Retransmit coalescing: one flush/batch per retry pass across overlapping
+  NACK ranges instead of per-entry events.
+- Adaptive retry spacing: bounded exponential backoff per frame after
+  successive failed retries.
+- Faster CRC (slice-by-8 or word-wise) for high-throughput receivers.
+- Publish the event-queue sizing formula
+  (`1 gap event + ceil(max_gap/255) NACKs + deliveries + retry events`) and
+  a reassembly-capacity note in the core spec.
+
+**Integration paths not yet exercised**
+
+- Sequence-wrap epoch transition on a live wire (P-verified only).
+- Reliable fan-out to dissimilar links simultaneously (wired + WiFi clients
+  on one sender); needs a longer-duration run than the current testbed
+  provides.
 
 ## Development and verification
 
