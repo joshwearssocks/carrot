@@ -128,8 +128,18 @@ fn default_multicast_interface(group: Ipv4Addr, port: u16) -> Result<Ipv4Addr, U
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct SocketBufferStatus {
+    /// Buffer size requested after bind.
+    pub requested: usize,
+    /// Buffer size the kernel actually applied (SO_RCVBUF/SO_SNDBUF value).
+    pub effective: usize,
+}
+
 pub struct UdpTransport {
     socket: UdpSocket,
+    recv_buffer: SocketBufferStatus,
+    send_buffer: SocketBufferStatus,
     group: Ipv4Addr,
     port: u16,
     max_payload: usize,
@@ -159,7 +169,25 @@ impl UdpTransport {
         batch_enabled: bool,
         interface: Option<Ipv4Addr>,
     ) -> Result<Self, UdpError> {
+        Self::bind_with_buffer(group, port, max_payload, batch_enabled, interface, 4 * 1024 * 1024)
+    }
+
+    /// `socket_buffer` is requested after `bind()`; the kernel cap
+    /// (`rmem_max`/`wmem_max`) may lower it, which `effective_*_buffer_size`
+    /// reports. Undersized receive buffers are a primary packet-rate loss
+    /// source, so callers should surface requested-versus-effective sizes.
+    pub fn bind_with_buffer(
+        group: Ipv4Addr,
+        port: u16,
+        max_payload: usize,
+        batch_enabled: bool,
+        interface: Option<Ipv4Addr>,
+        socket_buffer: usize,
+    ) -> Result<Self, UdpError> {
         if max_payload <= 8 {
+            return Err(UdpError::InvalidMtu);
+        }
+        if socket_buffer < 8 {
             return Err(UdpError::InvalidMtu);
         }
         let interface = match interface {
@@ -169,12 +197,20 @@ impl UdpTransport {
         let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
         socket.set_reuse_address(true)?;
         socket.bind(&SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port).into())?;
-        // Multicast benchmarks can be bursty. Request a large kernel buffer
-        // after bind so the request is applied to the attached socket; the OS
-        // may cap it to its configured rmem_max/wmem_max.
-        socket.set_recv_buffer_size(4 * 1024 * 1024)?;
-        socket.set_send_buffer_size(4 * 1024 * 1024)?;
+        // Multicast benchmarks can be bursty. Request the kernel buffer after
+        // bind so the request is applied to the attached socket; the OS may
+        // cap it to its configured rmem_max/wmem_max.
+        socket.set_recv_buffer_size(socket_buffer)?;
+        socket.set_send_buffer_size(socket_buffer)?;
         socket.set_multicast_if_v4(&interface)?;
+        let recv_buffer = SocketBufferStatus {
+            requested: socket_buffer,
+            effective: socket.recv_buffer_size()?,
+        };
+        let send_buffer = SocketBufferStatus {
+            requested: socket_buffer,
+            effective: socket.send_buffer_size()?,
+        };
         let socket: UdpSocket = socket.into();
         let port = if port == 0 {
             socket.local_addr()?.port()
@@ -187,6 +223,8 @@ impl UdpTransport {
         socket.set_read_timeout(Some(Duration::from_millis(100)))?;
         Ok(Self {
             socket,
+            recv_buffer,
+            send_buffer,
             group,
             port,
             max_payload,
@@ -200,6 +238,11 @@ impl UdpTransport {
 
     pub fn interface(&self) -> Ipv4Addr {
         self.interface
+    }
+
+    /// Requested-versus-applied socket buffers for startup diagnostics.
+    pub fn socket_buffers(&self) -> (SocketBufferStatus, SocketBufferStatus) {
+        (self.recv_buffer, self.send_buffer)
     }
 
     /// Announce this node's participant ID so its own looped-back frames do

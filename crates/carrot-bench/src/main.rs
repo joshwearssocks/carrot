@@ -99,6 +99,13 @@ struct Cli {
     feedback: FeedbackArg,
     #[arg(long, help_heading = "Transport")]
     interface: Option<Ipv4Addr>,
+    #[arg(
+        long,
+        default_value_t = 4_194_304,
+        help_heading = "Transport",
+        help = "Socket send/receive buffer request applied after bind (kernel caps apply)"
+    )]
+    socket_buffer: usize,
     #[arg(long, default_value_t = 45678, help_heading = "Transport")]
     port: u16,
     #[arg(long, value_enum, default_value_t = Mode::Rx, help_heading = "QoS")]
@@ -1750,14 +1757,23 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
     let test_id = cli
         .test_id
         .unwrap_or_else(|| unix_ns() ^ (std::process::id() as u64));
-    let transport = UdpTransport::bind_with_interface(
+    let transport = UdpTransport::bind_with_buffer(
         cli.group,
         cli.port,
         max_payload,
         !cli.no_batch,
         cli.interface,
+        cli.socket_buffer,
     )
     .map_err(|error| error.to_string())?;
+    let (recv_buffer, send_buffer) = transport.socket_buffers();
+    println!(
+        "Socket buffers (post-bind): recv requested {} KiB effective {} KiB; send requested {} KiB effective {} KiB",
+        recv_buffer.requested / 1024,
+        recv_buffer.effective / 1024,
+        send_buffer.requested / 1024,
+        send_buffer.effective / 1024
+    );
     transport
         .set_multicast_loop(cli.loopback)
         .map_err(|error| error.to_string())?;
@@ -2163,14 +2179,23 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
     if cli.id.is_some_and(|id| id >= 16384) {
         return Err("participant ID must be a 14-bit value".into());
     }
-    let transport = UdpTransport::bind_with_interface(
+    let transport = UdpTransport::bind_with_buffer(
         cli.group,
         cli.port,
         max_payload,
         !cli.no_batch,
         cli.interface,
+        cli.socket_buffer,
     )
     .map_err(|error| error.to_string())?;
+    let (recv_buffer, send_buffer) = transport.socket_buffers();
+    println!(
+        "Socket buffers (post-bind): recv requested {} KiB effective {} KiB; send requested {} KiB effective {} KiB",
+        recv_buffer.requested / 1024,
+        recv_buffer.effective / 1024,
+        send_buffer.requested / 1024,
+        send_buffer.effective / 1024
+    );
     transport
         .set_multicast_loop(cli.loopback)
         .map_err(|error| error.to_string())?;
