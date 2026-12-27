@@ -444,6 +444,24 @@ fn duplicate_reorder_and_multiple_origins() {
     assert!(messages.contains(&(1, 2, b"b".to_vec())));
     assert!(messages.contains(&(1, 2, b"c".to_vec())));
     assert!(messages.contains(&(3, 2, b"z".to_vec())));
+    // R2: in-window reordering resolved by reordering is silent.
+    assert!(!events
+        .iter()
+        .any(|event| matches!(event, CoreEvent::Gap { .. })));
+}
+
+#[test]
+fn silent_hole_is_declared_after_reorder_timeout() {
+    let mut core = TestCore::new(Config::new(2)).unwrap();
+    core.receive_frame(data(1, 0, 0, false, b"a"), 0).unwrap();
+    core.receive_frame(data(1, 2, 0, false, b"c"), 0).unwrap();
+    let events = drain(&mut core);
+    assert!(!events
+        .iter()
+        .any(|event| matches!(event, CoreEvent::Gap { .. })));
+    // The REORDER_TIMEOUT hole clock declares and reports the gap.
+    core.poll(2_000_000_000).unwrap();
+    let events = drain(&mut core);
     assert!(events.iter().any(|event| matches!(
         event,
         CoreEvent::Gap {
@@ -451,6 +469,10 @@ fn duplicate_reorder_and_multiple_origins() {
             first_missing: 1,
             count: 1
         }
+    )));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        CoreEvent::Send(Frame::Ack(ack)) if ack.skipped && ack.sequence == 1
     )));
 }
 
@@ -593,42 +615,70 @@ fn hybrid_duplicate_ack_releases_reliable_sender() {
 
 #[test]
 fn rx_nack_recovers_a_missing_frame_without_positive_acks() {
+    // R2: reorder-window overflow declares the gap (RX loss report) without a
+    // positive-ACK path; R3: the report triggers one fast retransmit; the
+    // covering retransmission cancels re-declaration and, under the ALL stale
+    // policy, the late frame is delivered exactly once.
     let mut sender_config = Config::new(1);
     sender_config.retry_enabled = true;
     sender_config.retry_window = 4;
     let mut receiver_config = Config::new(2);
     receiver_config.retry_enabled = true;
-    receiver_config.reorder_window = 2;
+    receiver_config.reorder_window = 1;
+    receiver_config.stale_policy = StaleDataPolicy::All;
     let mut sender = TestCore::new(sender_config).unwrap();
     let mut receiver = TestCore::new(receiver_config).unwrap();
-    for payload in [b"a".as_slice(), b"b".as_slice(), b"c".as_slice()] {
+    for payload in [b"a".as_slice(), b"b".as_slice(), b"c".as_slice(), b"d".as_slice()] {
         sender.queue_message(payload, 0).unwrap();
     }
-    let mut output = [Frame::default(); 3];
+    let mut output = [Frame::default(); 4];
     sender.flush(&mut output).unwrap();
     receiver.receive_frame(output[0], 0).unwrap();
-    receiver.receive_frame(output[2], 0).unwrap();
-    let nack = drain(&mut receiver)
-        .into_iter()
+    // Sequence 3 is beyond the reorder window of one: overflow declares the
+    // range 1..2 and reports it.
+    receiver.receive_frame(output[3], 0).unwrap();
+    let first = drain(&mut receiver);
+    let nack = first
+        .iter()
         .find_map(|event| match event {
-            CoreEvent::Send(frame @ Frame::Ack(_)) => Some(frame),
+            CoreEvent::Send(frame) => {
+                if matches!(frame, Frame::Ack(ack) if ack.skipped) {
+                    Some(*frame)
+                } else {
+                    None
+                }
+            }
             _ => None,
         })
         .unwrap();
+    match nack {
+        Frame::Ack(ack) => assert!(ack.skipped && ack.sequence == 1),
+        _ => panic!("expected loss report"),
+    }
     sender.receive_frame(nack, 0).unwrap();
-    sender.retry_due(1_000_000).unwrap();
-    let retry = drain(&mut sender)
+    sender.retry_due(1_000).unwrap();
+    let retries: Vec<Frame> = drain(&mut sender)
         .into_iter()
-        .find_map(|event| match event {
-            CoreEvent::Send(frame @ Frame::Data(data)) if data.sequence == 1 => Some(frame),
+        .filter_map(|event| match event {
+            CoreEvent::Send(frame @ Frame::Data(data)) if data.sequence < 3 => Some(frame),
             _ => None,
         })
-        .unwrap();
-    receiver.receive_frame(retry, 0).unwrap();
-    let messages = delivered_messages(&drain(&mut receiver));
-    assert_eq!(messages.len(), 2);
+        .collect();
+    assert_eq!(retries.len(), 2);
+    for retry in retries {
+        receiver.receive_frame(retry, 0).unwrap();
+    }
+    let mut messages = delivered_messages(&first);
+    messages.extend(delivered_messages(&drain(&mut receiver)));
     assert!(messages.contains(&(1, 2, b"b".to_vec())));
     assert!(messages.contains(&(1, 2, b"c".to_vec())));
+    assert!(messages.contains(&(1, 2, b"d".to_vec())));
+    // The covering retransmission cancelled the open gap: no re-declaration.
+    receiver.poll(2_000_000_000).unwrap();
+    let events = drain(&mut receiver);
+    assert!(!events
+        .iter()
+        .any(|event| matches!(event, CoreEvent::Gap { .. })));
 }
 
 #[test]
@@ -788,6 +838,7 @@ fn gap_nacks_are_observability_and_do_not_enable_retry() {
         receiver
             .receive_frame(data(1, 2, 0, false, b"c"), 0)
             .unwrap();
+        receiver.poll(2_000_000_000).unwrap();
         assert!(drain(&mut receiver).iter().any(|event| matches!(
             event,
             CoreEvent::Send(Frame::Ack(ack)) if ack.skipped
@@ -863,7 +914,6 @@ fn discovery_requests_and_conflict_notification() {
         conflict: false,
         announce_request: false,
         id_request: false,
-        time_announce: false,
         retry_ordinal: 0,
         origin_ns: 0,
     });
@@ -875,6 +925,7 @@ fn discovery_requests_and_conflict_notification() {
 
 #[test]
 fn discovery_id_request_from_peer_gets_established_response() {
+    // A non-holder never answers a probe for another ID (R6.1 matrix).
     let mut core = TestCore::new(Config::new(1)).unwrap();
     core.receive_frame(
         Frame::Discovery(DiscoveryFrame {
@@ -883,7 +934,25 @@ fn discovery_id_request_from_peer_gets_established_response() {
             conflict: false,
             announce_request: false,
             id_request: true,
-            time_announce: false,
+            retry_ordinal: 0,
+            origin_ns: 0,
+        }),
+        0,
+    )
+    .unwrap();
+    let events = drain(&mut core);
+    assert!(!events.iter().any(|event| match event {
+        CoreEvent::Send(Frame::Discovery(discovery)) => discovery.established,
+        _ => false,
+    }));
+    // The holder answers a probe for its own ID.
+    core.receive_frame(
+        Frame::Discovery(DiscoveryFrame {
+            sender: 1,
+            established: false,
+            conflict: false,
+            announce_request: false,
+            id_request: true,
             retry_ordinal: 0,
             origin_ns: 0,
         }),

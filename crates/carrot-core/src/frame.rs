@@ -42,7 +42,6 @@ pub struct DiscoveryFrame {
     pub conflict: bool,
     pub announce_request: bool,
     pub id_request: bool,
-    pub time_announce: bool,
     pub retry_ordinal: u8,
     pub origin_ns: u64,
 }

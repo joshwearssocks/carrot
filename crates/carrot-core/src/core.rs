@@ -12,6 +12,26 @@ pub enum CoreError {
     TooManyOrigins,
     InvalidFrame,
     InvalidState,
+    /// R1: the reliable receiver tracking table is full. The application is
+    /// notified and decides; the feedback frame is not consumed and will be
+    /// repeated by the peer.
+    TooManyReceivers,
+    /// R6.5: `change_id` rejected because the queue or retry window is not empty.
+    ChangeIdNotQuiescent,
+}
+
+/// Reliable receiver tracking table capacity (R1). Configuration is validated
+/// against this bound.
+pub const MAX_TRACKED_RECEIVERS: usize = 32;
+
+#[derive(Clone, Copy, Debug)]
+struct TrackedReceiver {
+    /// 0 marks a vacant slot. Participant ID 0 is a valid ID, so vacancy uses
+    /// this companion flag instead.
+    occupied: bool,
+    id: u16,
+    last_feedback_ns: u64,
+    stale_announced: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +45,10 @@ pub struct ObservabilityStats {
     pub retry_exhausted: u64,
     pub retry_evicted: u64,
     pub unacknowledged: usize,
+    /// R1: with the reliable preset, the maximum across tracked receivers of
+    /// retained frames that receiver has not acknowledged. Without tracked
+    /// receivers this equals `unacknowledged`.
+    pub tx_unconfirmed: u64,
 }
 
 impl core::fmt::Display for CoreError {
@@ -58,6 +82,19 @@ impl<const N: usize> OwnedMessage<N> {
     }
 }
 
+/// Discovery presence information reported for every observed discovery frame
+/// (R6.2). The core keeps no peer table; applications build presence from
+/// these events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DiscoveryInfo {
+    pub sender: u16,
+    pub established: bool,
+    pub conflict: bool,
+    pub announce_request: bool,
+    pub id_request: bool,
+    pub retry_ordinal: u8,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum CoreEvent<'a, const N: usize> {
     Delivered(Message<'a>),
@@ -77,6 +114,19 @@ pub enum CoreEvent<'a, const N: usize> {
         origin: u16,
         reason: u8,
     },
+    /// R6.2: presence event for every observed discovery frame.
+    DiscoveryObserved(DiscoveryInfo),
+    /// R1: a tracked reliable receiver has been silent past
+    /// `receiver_liveness_timeout_us`. The application decides whether to
+    /// accept the weakened guarantee; the core never evicts silently.
+    ReceiverLiveness {
+        receiver: u16,
+        since_ns: u64,
+    },
+    /// R6.4: a discovery conflict backoff expired. The application should
+    /// select a new candidate ID (`change_id` + `request_discovery_id`); the
+    /// core never reassigns silently.
+    RebindNeeded,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -94,6 +144,19 @@ struct RetryEntry<'a> {
     count: u16,
     last_sent_ns: u64,
     requested: bool,
+    /// R9: `Queued -> Sent`. Retry-eligible only after first flush handoff.
+    sent: bool,
+    /// R1: bit `r` set when tracked receiver slot `r` acknowledged this frame
+    /// (frame ACK of its sequence or a covering cumulative ACK).
+    acked_mask: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiscoveryState {
+    Idle,
+    Candidate,
+    Established,
+    Conflict,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -108,18 +171,38 @@ struct ReceiverState<
     pending: [Option<Frame<'a>>; MAX_FRAMES],
     delivered: [u16; MAX_DELIVERED],
     delivered_len: usize,
+    late_delivered: [u16; MAX_DELIVERED],
+    late_delivered_len: usize,
     assembly_active: bool,
     assembly_chunk: u32,
     assembly_len: usize,
     assembly_origin_ns: u64,
     assembly_first: u16,
+    assembly_last_ns: u64,
     assembly: [u8; REASSEMBLY_SIZE],
     hybrid_count: u32,
     latest_delivered: Option<u16>,
+    // R5 session identity.
+    epoch_known: bool,
+    epoch_bit: bool,
+    backward_run: u16,
+    backward_run_valid: bool,
+    // R2 gap declaration and reporting state.
+    gap_open: bool,
+    gap_first: u16,
+    gap_count: u16,
+    gap_reported_ns: Option<u64>,
+    holdoff_due_ns: Option<u64>,
+    /// REORDER_TIMEOUT hole clock: start of the current silent pending hole.
+    hole_since_ns: Option<u64>,
 }
 
-impl<'a, const MAX_FRAMES: usize, const REASSEMBLY_SIZE: usize, const MAX_DELIVERED: usize>
-    ReceiverState<'a, MAX_FRAMES, REASSEMBLY_SIZE, MAX_DELIVERED>
+impl<
+    'a,
+    const MAX_FRAMES: usize,
+    const REASSEMBLY_SIZE: usize,
+    const MAX_DELIVERED: usize,
+> ReceiverState<'a, MAX_FRAMES, REASSEMBLY_SIZE, MAX_DELIVERED>
 {
     fn new() -> Self {
         Self {
@@ -128,19 +211,32 @@ impl<'a, const MAX_FRAMES: usize, const REASSEMBLY_SIZE: usize, const MAX_DELIVE
             pending: [None; MAX_FRAMES],
             delivered: [0; MAX_DELIVERED],
             delivered_len: 0,
+            late_delivered: [0; MAX_DELIVERED],
+            late_delivered_len: 0,
             assembly_active: false,
             assembly_chunk: 0,
             assembly_len: 0,
             assembly_origin_ns: 0,
             assembly_first: 0,
+            assembly_last_ns: 0,
             assembly: [0; REASSEMBLY_SIZE],
             hybrid_count: 0,
             latest_delivered: None,
+            epoch_known: false,
+            epoch_bit: false,
+            backward_run: 0,
+            backward_run_valid: false,
+            gap_open: false,
+            gap_first: 0,
+            gap_count: 0,
+            gap_reported_ns: None,
+            holdoff_due_ns: None,
+            hole_since_ns: None,
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct FlushStatus {
     pub sent: usize,
     pub remaining: usize,
@@ -159,8 +255,14 @@ pub struct Core<
     sequence_wrapped: bool,
     now_ns: u64,
     discovery_retry_ordinal: u8,
-    discovery_established: bool,
+    discovery_state: DiscoveryState,
     last_established_announcement_ns: Option<u64>,
+    /// R6 candidate window expiry.
+    discovery_window_due_ns: Option<u64>,
+    /// R6.4 conflict/rebind backoff expiry.
+    rebind_due_ns: Option<u64>,
+    /// R6.1 scheduled jittered announcement reply.
+    announce_reply_due_ns: Option<u64>,
     queue: [Option<Frame<'a>>; MAX_FRAMES],
     queue_len: usize,
     retry: [Option<RetryEntry<'a>>; MAX_FRAMES],
@@ -173,8 +275,12 @@ pub struct Core<
     frames_acked: u64,
     last_ack_sequence: Option<u16>,
     last_cumulative_ack: Option<u16>,
+    /// R10.2: cumulative-ACK deltas are computed in the sender's own space,
+    /// anchored at the first flushed frame.
+    first_sent_sequence: Option<u16>,
     exact_ack_overflow: u64,
     receivers: [ReceiverState<'a, MAX_FRAMES, REASSEMBLY_SIZE, MAX_DELIVERED>; MAX_ORIGINS],
+    tracked: [TrackedReceiver; MAX_TRACKED_RECEIVERS],
     events: [Option<CoreEvent<'a, REASSEMBLY_SIZE>>; MAX_EVENTS],
     event_head: usize,
     event_len: usize,
@@ -196,8 +302,15 @@ impl<
             sequence_wrapped: config.initial_wrapped,
             now_ns: 0,
             discovery_retry_ordinal: 0,
-            discovery_established: !config.dynamic_discovery,
+            discovery_state: if config.dynamic_discovery {
+                DiscoveryState::Idle
+            } else {
+                DiscoveryState::Established
+            },
             last_established_announcement_ns: None,
+            discovery_window_due_ns: None,
+            rebind_due_ns: None,
+            announce_reply_due_ns: None,
             queue: [None; MAX_FRAMES],
             queue_len: 0,
             retry: [None; MAX_FRAMES],
@@ -210,8 +323,15 @@ impl<
             frames_acked: 0,
             last_ack_sequence: None,
             last_cumulative_ack: None,
+            first_sent_sequence: None,
             exact_ack_overflow: 0,
             receivers: ::core::array::from_fn(|_| ReceiverState::new()),
+            tracked: [TrackedReceiver {
+                occupied: false,
+                id: 0,
+                last_feedback_ns: 0,
+                stale_announced: false,
+            }; MAX_TRACKED_RECEIVERS],
             events: [None; MAX_EVENTS],
             event_head: 0,
             event_len: 0,
@@ -219,7 +339,9 @@ impl<
         })
     }
 
-    pub fn reset_for_next_test(&mut self) {
+    /// Protocol-level `reset` (10.6): clears all protocol state while keeping
+    /// configuration and the participant identity.
+    pub fn reset(&mut self) {
         self.next_sequence = self.config.initial_sequence;
         self.sequence_wrapped = self.config.initial_wrapped;
         self.queue = [None; MAX_FRAMES];
@@ -234,14 +356,33 @@ impl<
         self.frames_acked = 0;
         self.last_ack_sequence = None;
         self.last_cumulative_ack = None;
+        self.first_sent_sequence = None;
         self.exact_ack_overflow = 0;
         self.receivers = ::core::array::from_fn(|_| ReceiverState::new());
+        self.tracked = [TrackedReceiver {
+            occupied: false,
+            id: 0,
+            last_feedback_ns: 0,
+            stale_announced: false,
+        }; MAX_TRACKED_RECEIVERS];
         self.events = [None; MAX_EVENTS];
         self.event_head = 0;
         self.event_len = 0;
         self.discovery_retry_ordinal = 0;
-        self.discovery_established = !self.config.dynamic_discovery;
+        self.discovery_state = if self.config.dynamic_discovery {
+            DiscoveryState::Idle
+        } else {
+            DiscoveryState::Established
+        };
         self.last_established_announcement_ns = None;
+        self.discovery_window_due_ns = None;
+        self.rebind_due_ns = None;
+        self.announce_reply_due_ns = None;
+    }
+
+    /// Retained compatibility name for the protocol `reset` operation.
+    pub fn reset_for_next_test(&mut self) {
+        self.reset();
     }
 
     pub fn config(&self) -> &Config {
@@ -283,12 +424,29 @@ impl<
             })
     }
 
+    /// General configuration update. Participant-ID changes are rejected here:
+    /// `change_id` (9.5) is the only ID-change path.
     pub fn update_config(&mut self, config: Config) -> Result<(), CoreError> {
         if config.participant_id != self.config.participant_id {
             return Err(CoreError::InvalidState);
         }
         config.validate().map_err(CoreError::Config)?;
         self.config = config;
+        Ok(())
+    }
+
+    /// R6.5: change the participant ID at quiescence. Resets sender and
+    /// receiver protocol state; the application then follows the normal
+    /// ID_REQUEST / ID_ESTABLISHED flow under the new ID.
+    pub fn change_id(&mut self, new_id: u16) -> Result<(), CoreError> {
+        let mut updated = self.config;
+        updated.participant_id = new_id;
+        updated.validate().map_err(CoreError::Config)?;
+        if self.queue_len > 0 || self.retry_len() > 0 {
+            return Err(CoreError::ChangeIdNotQuiescent);
+        }
+        self.config = updated;
+        self.reset();
         Ok(())
     }
 
@@ -300,7 +458,35 @@ impl<
         self.retry.iter().flatten().count()
     }
 
+    pub fn discovery_state(&self) -> DiscoveryState {
+        self.discovery_state
+    }
+
     pub fn observability_stats(&self) -> ObservabilityStats {
+        let unacknowledged = self.frames_queued.saturating_sub(self.frames_acked) as usize;
+        let mut tx_unconfirmed = unacknowledged as u64;
+        if self.config.reliable {
+            let tracked = self.tracked_receiver_bits();
+            if tracked != 0 {
+                let mut max_unconfirmed = 0u64;
+                for slot in 0..MAX_TRACKED_RECEIVERS {
+                    if !self.tracked[slot].occupied {
+                        continue;
+                    }
+                    let bit = 1u32 << slot;
+                    let count = self
+                        .retry
+                        .iter()
+                        .flatten()
+                        .filter(|entry| entry.acked_mask & bit == 0)
+                        .count() as u64;
+                    if count > max_unconfirmed {
+                        max_unconfirmed = count;
+                    }
+                }
+                tx_unconfirmed = max_unconfirmed;
+            }
+        }
         ObservabilityStats {
             strategy: self.config.strategy,
             retry_enabled: self.config.retry_enabled(),
@@ -310,12 +496,22 @@ impl<
             retries_sent: self.retries_sent,
             retry_exhausted: self.retry_exhausted,
             retry_evicted: self.retry_evicted,
-            unacknowledged: self.frames_queued.saturating_sub(self.frames_acked) as usize,
+            unacknowledged,
+            tx_unconfirmed,
         }
     }
 
     fn tracking_enabled(&self) -> bool {
         self.config.strategy != ObservabilityStrategy::Rx || self.config.retry_enabled()
+    }
+
+    /// R6.3: caller-supplied randomness. With no draw registered the core is
+    /// deterministically minimal (zero jitter/draws).
+    fn draw(&mut self) -> u64 {
+        match self.config.draw {
+            Some(function) => function(&mut self.config.draw_state),
+            None => 0,
+        }
     }
 
     /// RX has no positive ACK with which to release retry candidates. Keep a
@@ -390,6 +586,20 @@ impl<
         self.now_ns = now_ns;
     }
 
+    /// R2.1: the unified time entry point. Drives retry pacing, REORDER_TIMEOUT
+    /// gap declaration, loss-report holdoffs and re-reports, discovery windows
+    /// and backoffs, and reliable receiver liveness.
+    pub fn poll(&mut self, now_ns: u64) -> Result<(), CoreError> {
+        self.now_ns = now_ns;
+        self.retry_due(now_ns)?;
+        self.declare_timeout_holes()?;
+        self.check_gap_reports(now_ns)?;
+        self.expire_assemblies(now_ns)?;
+        self.poll_discovery(now_ns)?;
+        self.check_receiver_liveness(now_ns)?;
+        Ok(())
+    }
+
     pub fn queue_message_now(&mut self, payload: &'a [u8]) -> Result<(), CoreError> {
         self.queue_message(payload, self.now_ns)
     }
@@ -418,6 +628,7 @@ impl<
         {
             return Err(CoreError::QueueFull);
         }
+        // R9: window admission counts from queue time (committed storage bound).
         if track
             && self.config.retry_enabled()
             && self.config.strategy != ObservabilityStrategy::Rx
@@ -445,7 +656,8 @@ impl<
                 more,
                 retry: false,
                 retry_ordinal: 0,
-                rollover: self.sequence_wrapped && sequence == 0,
+                // R5: sticky epoch bit for the whole post-wrap epoch.
+                rollover: self.sequence_wrapped,
                 time_misalign: !self.config.clock_sync,
                 payload: &payload[offset..offset + length],
                 crc: crc16_ccitt_false(&payload[offset..offset + length]),
@@ -467,8 +679,10 @@ impl<
                     *slot = Some(RetryEntry {
                         frame,
                         count: 0,
-                        last_sent_ns: self.now_ns,
+                        last_sent_ns: 0,
                         requested: false,
+                        sent: false,
+                        acked_mask: 0,
                     });
                 }
             }
@@ -487,10 +701,26 @@ impl<
         Ok(())
     }
 
+    /// R9: frames handed off by a successful flush transition `Queued -> Sent`
+    /// and start their retry clock at the current time.
     pub fn flush(&mut self, out: &mut [Frame<'a>]) -> Result<FlushStatus, CoreError> {
         let sent = self.queue_len.min(out.len());
         for (index, slot) in out.iter_mut().enumerate().take(sent) {
-            *slot = self.queue[index].take().expect("queued frame missing");
+            let frame = self.queue[index].take().expect("queued frame missing");
+            if let Frame::Data(data) = frame {
+                for entry in self.retry.iter_mut().flatten() {
+                    if let Frame::Data(retained) = entry.frame {
+                        if retained.sequence == data.sequence && !entry.sent {
+                            entry.sent = true;
+                            entry.last_sent_ns = self.now_ns;
+                        }
+                    }
+                }
+                if self.first_sent_sequence.is_none() {
+                    self.first_sent_sequence = Some(data.sequence);
+                }
+            }
+            *slot = frame;
         }
         for index in sent..self.queue_len {
             self.queue[index - sent] = self.queue[index].take();
@@ -516,8 +746,24 @@ impl<
             let Some(mut entry) = self.retry[index] else {
                 continue;
             };
-            let due = entry.requested
-                || (!rx_only && now_ns.saturating_sub(entry.last_sent_ns) >= retry_period_ns);
+            // R9: Queued entries are never retry-eligible at any age.
+            let mut due = false;
+            if entry.sent {
+                if entry.requested {
+                    // R3: one fast retransmit (original sent, never
+                    // retransmitted) is exempt from the floor; every later
+                    // retransmission obeys the strict RETRY_PERIOD.
+                    if entry.count == 0
+                        || now_ns.saturating_sub(entry.last_sent_ns) >= retry_period_ns
+                    {
+                        due = true;
+                    }
+                } else if !rx_only
+                    && now_ns.saturating_sub(entry.last_sent_ns) >= retry_period_ns
+                {
+                    due = true;
+                }
+            }
             if !due {
                 continue;
             }
@@ -563,11 +809,23 @@ impl<
             return Ok(index);
         }
         if let Some(index) = self.receivers.iter().position(|state| state.id.is_none()) {
+            self.receivers[index] = ReceiverState::new();
             self.receivers[index].id = Some(origin);
             self.receivers[index].expected = self.config.initial_sequence;
             return Ok(index);
         }
         Err(CoreError::TooManyOrigins)
+    }
+
+    /// R5: atomic per-origin slot reset. All receiver state for one origin is
+    /// cleared together and re-anchored at `expected` with the given epoch bit.
+    fn reset_receiver_slot(&mut self, slot: usize, expected: u16, epoch_bit: bool) {
+        let id = self.receivers[slot].id;
+        self.receivers[slot] = ReceiverState::new();
+        self.receivers[slot].id = id;
+        self.receivers[slot].expected = expected;
+        self.receivers[slot].epoch_known = true;
+        self.receivers[slot].epoch_bit = epoch_bit;
     }
 
     fn is_delivered(
@@ -594,19 +852,38 @@ impl<
         state.delivered_len += 1;
     }
 
+    fn is_late_delivered(
+        state: &ReceiverState<'a, MAX_FRAMES, REASSEMBLY_SIZE, MAX_DELIVERED>,
+        sequence: u16,
+    ) -> bool {
+        state.late_delivered[..state.late_delivered_len].contains(&sequence)
+    }
+
+    fn mark_late_delivered(
+        state: &mut ReceiverState<'a, MAX_FRAMES, REASSEMBLY_SIZE, MAX_DELIVERED>,
+        sequence: u16,
+    ) {
+        if MAX_DELIVERED == 0 {
+            return;
+        }
+        if state.late_delivered_len == MAX_DELIVERED {
+            for index in 1..MAX_DELIVERED {
+                state.late_delivered[index - 1] = state.late_delivered[index];
+            }
+            state.late_delivered_len -= 1;
+        }
+        state.late_delivered[state.late_delivered_len] = sequence;
+        state.late_delivered_len += 1;
+    }
+
     fn pending_insert(
         state: &mut ReceiverState<'a, MAX_FRAMES, REASSEMBLY_SIZE, MAX_DELIVERED>,
         frame: Frame<'a>,
     ) -> Result<(), CoreError> {
-        let sequence = match frame {
-            Frame::Data(data) => data.sequence,
-            _ => return Err(CoreError::InvalidFrame),
-        };
         if let Some(slot) = state.pending.iter_mut().find(|entry| entry.is_none()) {
             *slot = Some(frame);
             Ok(())
         } else {
-            let _ = sequence;
             Err(CoreError::BufferFull)
         }
     }
@@ -621,74 +898,249 @@ impl<
         state.pending[index].take()
     }
 
+    fn contains_pending(
+        state: &ReceiverState<'a, MAX_FRAMES, REASSEMBLY_SIZE, MAX_DELIVERED>,
+        sequence: u16,
+    ) -> bool {
+        state
+            .pending
+            .iter()
+            .any(|entry| matches!(entry, Some(Frame::Data(data)) if data.sequence == sequence))
+    }
+
     pub fn receive_frame(&mut self, frame: Frame<'a>, rx_ns: u64) -> Result<(), CoreError> {
+        // R10.1 per-input-frame atomicity: reserve enough event capacity for
+        // this frame's worst-case event count before committing any state. If
+        // capacity is insufficient, abort with no state change so the peer's
+        // normal retry can recover the frame later.
+        let reserve = match frame {
+            Frame::Data(data) => self.data_event_reserve(data),
+            Frame::Ack(_) => 0,
+            Frame::Discovery(_) => 5,
+        };
+        if self.event_len + reserve > MAX_EVENTS {
+            return Err(CoreError::EventQueueFull);
+        }
         self.now_ns = rx_ns;
         match frame {
             Frame::Ack(ack) => self.accept_ack(ack),
             Frame::Discovery(discovery) => self.accept_discovery(discovery, rx_ns),
-            Frame::Data(data) => {
-                if data.sender == self.config.participant_id {
-                    return Ok(());
-                }
-                self.receive_data(data, rx_ns)
-            }
+            Frame::Data(data) => self.receive_data(data, rx_ns),
         }
+    }
+
+    /// Worst-case event count for one incoming data frame: error or gap event,
+    /// NACK chunks, delivery, assembly error, duplicate assist, hybrid ACK.
+    fn data_event_reserve(&self, data: DataFrame<'a>) -> usize {
+        if data.crc != crc16_ccitt_false(data.payload) {
+            return 1;
+        }
+        let expected = self
+            .receivers
+            .iter()
+            .find(|state| state.id == Some(data.sender))
+            .map(|state| state.expected)
+            .unwrap_or(self.config.initial_sequence);
+        let distance = Self::sequence_distance(expected, data.sequence);
+        let declared = if distance >= 32768 { 0 } else { distance };
+        1 + usize::from(declared.div_ceil(255)) + 4
+    }
+
+    /// Transport-reported core error for one batch entry that failed core
+    /// frame rules while its envelope stayed valid (R8.2 per-entry isolation).
+    pub fn note_frame_parse_error(&mut self) -> Result<(), CoreError> {
+        self.push_event(CoreEvent::Error {
+            origin: 0,
+            reason: 14,
+        })
     }
 
     fn receive_data(&mut self, data: DataFrame<'a>, rx_ns: u64) -> Result<(), CoreError> {
         let origin = data.sender;
+        if data.sender == self.config.participant_id {
+            // R6 addendum: foreign non-loopback use of our own participant ID
+            // raises an ID-conflict event and is never silently dropped; the
+            // revealing frame is still processed normally.
+            self.push_event(CoreEvent::Error {
+                origin: self.config.participant_id,
+                reason: 8,
+            })?;
+        }
         let slot = self.receiver_slot(origin)?;
         if data.crc != crc16_ccitt_false(data.payload) {
             return self.push_event(CoreEvent::Error { origin, reason: 1 });
         }
+
+        // R5: sticky epoch bit classification.
+        let (epoch_known, epoch_bit) = (self.receivers[slot].epoch_known, self.receivers[slot].epoch_bit);
+        let mut force_backward = false;
+        if epoch_known {
+            if epoch_bit && !data.rollover {
+                if data.retry {
+                    // A retry inherits its bit unchanged: a bit-0 retry seen
+                    // past the wrap is a stale pre-wrap copy, not instance
+                    // evidence. Never reset, never deliver as new.
+                    force_backward = true;
+                } else {
+                    // Definite new instance: atomic slot reset, then this frame
+                    // is the new instance's first frame.
+                    self.reset_receiver_slot(slot, data.sequence, false);
+                }
+            } else if !epoch_bit && data.rollover {
+                // Wrap of the continuing instance.
+                self.receivers[slot].epoch_bit = true;
+            }
+        } else {
+            self.receivers[slot].epoch_known = true;
+            self.receivers[slot].epoch_bit = data.rollover;
+        }
+
         let expected = self.receivers[slot].expected;
         let sequence = data.sequence;
-        if Self::is_delivered(&self.receivers[slot], sequence)
-            || self.receivers[slot].pending.iter().any(
-                |entry| matches!(entry, Some(Frame::Data(pending)) if pending.sequence == sequence),
-            )
-        {
-            if self.config.strategy != ObservabilityStrategy::Rx {
-                // A duplicate may be the only indication that the original
-                // ACK was lost. TX and hybrid both acknowledge it so a reliable
-                // sender can release its retained frame.
-                self.send_frame_ack(slot, &data, rx_ns)?;
-            }
-            return Ok(());
+        if force_backward {
+            return self.handle_backward(slot, &data, rx_ns);
         }
 
         if sequence == expected {
+            self.receivers[slot].backward_run_valid = false;
             self.accept_data(slot, data, rx_ns)?;
             self.receivers[slot].expected = Self::next_sequence(expected);
             self.release_pending(slot)?;
             self.maybe_hybrid_ack(slot, &data, rx_ns)?;
         } else {
             let distance = Self::sequence_distance(expected, sequence);
-            if distance < 32768 && distance <= self.config.reorder_window as u16 {
-                Self::pending_insert(&mut self.receivers[slot], Frame::Data(data))?;
-                if distance > 0 {
-                    self.report_gap(slot, expected, distance)?;
-                }
-            } else if distance < 32768 && data.chunk == 0 {
-                // The reorder window expired. Declare the missing range and
-                // advance past it so later complete frames and teardown are
-                // not stranded behind a permanently missing sequence.
-                self.report_gap(slot, expected, distance)?;
-                Self::reset_assembly(&mut self.receivers[slot]);
-                self.receivers[slot].pending = [None; MAX_FRAMES];
-                self.receivers[slot].expected = sequence;
-                self.accept_data(slot, data, rx_ns)?;
-                self.receivers[slot].expected = Self::next_sequence(sequence);
-                self.release_pending(slot)?;
-                self.maybe_hybrid_ack(slot, &data, rx_ns)?;
-            } else {
-                if distance < 32768 {
-                    self.report_gap(slot, expected, distance)?;
-                }
-                self.push_event(CoreEvent::Error { origin, reason: 2 })?;
+            if distance >= 32768 {
+                // R4: the backward half-space is never delivered as a new
+                // sequence, regardless of delivered-history contents.
+                return self.handle_backward(slot, &data, rx_ns);
             }
+            if Self::is_delivered(&self.receivers[slot], sequence)
+                || Self::contains_pending(&self.receivers[slot], sequence)
+            {
+                self.duplicate_assist(slot, &data, rx_ns)?;
+                return Ok(());
+            }
+            if distance <= self.config.reorder_window as u16 {
+                // R2: benign in-window reordering is silent. The REORDER_TIMEOUT
+                // hole clock starts at first evidence of the hole.
+                if self.receivers[slot].hole_since_ns.is_none() {
+                    self.receivers[slot].hole_since_ns = Some(self.now_ns);
+                }
+                Self::pending_insert(&mut self.receivers[slot], Frame::Data(data))?;
+                return Ok(());
+            }
+            // R2: window overflow => declare and advance. Applies to fragments
+            // as well as unfragmented frames (clause 4).
+            self.declare_gap(slot, expected, distance)?;
+            if self.receivers[slot].assembly_active {
+                Self::reset_assembly(&mut self.receivers[slot]);
+                self.push_event(CoreEvent::Error { origin, reason: 12 })?;
+            }
+            self.receivers[slot].pending = [None; MAX_FRAMES];
+            self.receivers[slot].hole_since_ns = None;
+            self.receivers[slot].expected = sequence;
+            self.accept_data(slot, data, rx_ns)?;
+            self.receivers[slot].expected = Self::next_sequence(sequence);
+            self.release_pending(slot)?;
+            self.maybe_hybrid_ack(slot, &data, rx_ns)?;
         }
         Ok(())
+    }
+
+    /// R4 + R5: backward half-space handling.
+    fn handle_backward(
+        &mut self,
+        slot: usize,
+        data: &DataFrame<'a>,
+        rx_ns: u64,
+    ) -> Result<(), CoreError> {
+        // R5.3: consecutive-run rule. Two advancing non-retry frames within
+        // the backward half-space can only mean stale receiver state.
+        if !data.retry {
+            if self.receivers[slot].backward_run_valid
+                && data.sequence == Self::next_sequence(self.receivers[slot].backward_run)
+            {
+                self.reset_receiver_slot(slot, data.sequence, data.rollover);
+                self.accept_data(slot, *data, rx_ns)?;
+                self.receivers[slot].expected = Self::next_sequence(data.sequence);
+                self.release_pending(slot)?;
+                self.maybe_hybrid_ack(slot, data, rx_ns)?;
+                return Ok(());
+            }
+            self.receivers[slot].backward_run = data.sequence;
+            self.receivers[slot].backward_run_valid = true;
+        } else if self.receivers[slot].gap_open {
+            // A retransmission covering an open declared gap cancels its report
+            // and any pending re-declaration (R2 clause 2).
+            if Self::sequence_distance(self.receivers[slot].gap_first, data.sequence)
+                < self.receivers[slot].gap_count
+            {
+                self.receivers[slot].gap_open = false;
+                self.receivers[slot].holdoff_due_ns = None;
+                self.receivers[slot].gap_reported_ns = None;
+            }
+        }
+
+        // Release-assist ACKs, emitted only when the epoch bit matches, so a
+        // stale instance can never release a current instance's buffers.
+        self.duplicate_assist(slot, data, rx_ns)?;
+
+        // Stale policy effects: a skipped frame arriving late may be delivered
+        // at most once under ALL, never under DROP, and never as a new sequence.
+        if self.config.stale_policy == StaleDataPolicy::All
+            && !Self::is_delivered(&self.receivers[slot], data.sequence)
+            && !Self::is_late_delivered(&self.receivers[slot], data.sequence)
+        {
+            Self::mark_late_delivered(&mut self.receivers[slot], data.sequence);
+            self.deliver_borrowed_message(
+                slot,
+                data.payload,
+                DeliveryMeta {
+                    first_sequence: data.sequence,
+                    last_sequence: data.sequence,
+                    origin_ns: data.origin_ns,
+                    rx_ns,
+                    late: true,
+                },
+            )?;
+        }
+        Ok(())
+    }
+
+    /// R4: release-assist acknowledgement shapes. TX frame-ACKs the sequence;
+    /// hybrid sends a cumulative watermark ACK at `expected - 1`; RX is
+    /// silent. Emission requires a matching epoch bit.
+    fn duplicate_assist(
+        &mut self,
+        slot: usize,
+        data: &DataFrame<'a>,
+        rx_ns: u64,
+    ) -> Result<(), CoreError> {
+        let state = &self.receivers[slot];
+        if state.epoch_known && state.epoch_bit != data.rollover {
+            return Ok(());
+        }
+        match self.config.strategy {
+            ObservabilityStrategy::Rx => Ok(()),
+            ObservabilityStrategy::Tx => self.send_frame_ack(slot, data, rx_ns),
+            ObservabilityStrategy::Hybrid => {
+                let expected = self.receivers[slot].expected;
+                let ack = AckFrame {
+                    receiver: self.config.participant_id,
+                    origin: data.sender,
+                    sequence: Self::previous_sequence(expected),
+                    ok: true,
+                    late: false,
+                    skipped: false,
+                    cumulative: true,
+                    time_misalign: !self.config.clock_sync,
+                    has_timestamp: self.config.latency_metrics,
+                    missed: 0,
+                    rx_ns,
+                };
+                self.push_event(CoreEvent::Send(Frame::Ack(ack)))
+            }
+        }
     }
 
     fn release_pending(&mut self, slot: usize) -> Result<(), CoreError> {
@@ -704,6 +1156,13 @@ impl<
             self.receivers[slot].expected = Self::next_sequence(expected);
             self.maybe_hybrid_ack(slot, &data, self.now_ns)?;
         }
+        // The hole clock follows expected: it stops when nothing is pending
+        // and restarts when a new hole is in front of the window.
+        if self.receivers[slot].pending.iter().all(|entry| entry.is_none()) {
+            self.receivers[slot].hole_since_ns = None;
+        } else {
+            self.receivers[slot].hole_since_ns = Some(self.now_ns);
+        }
         Ok(())
     }
 
@@ -713,6 +1172,7 @@ impl<
         state.assembly_len = 0;
         state.assembly_origin_ns = 0;
         state.assembly_first = 0;
+        state.assembly_last_ns = 0;
     }
 
     fn accept_data(
@@ -722,9 +1182,7 @@ impl<
         rx_ns: u64,
     ) -> Result<(), CoreError> {
         let origin = data.sender;
-        let late = self.config.clock_sync
-            && rx_ns >= data.origin_ns
-            && rx_ns - data.origin_ns > self.config.latency_deadline_us as u64 * 1000;
+        let late = self.data_is_late(&data, rx_ns);
         Self::mark_delivered(&mut self.receivers[slot], data.sequence);
         if self.config.strategy == ObservabilityStrategy::Tx {
             self.send_frame_ack(slot, &data, rx_ns)?;
@@ -750,7 +1208,8 @@ impl<
             if self.receivers[slot].assembly_active || !data.more {
                 Self::reset_assembly(&mut self.receivers[slot]);
                 self.push_event(CoreEvent::Error { origin, reason: 5 })?;
-            } else if data.payload.len() > self.config.reassembly_buffer_size.min(REASSEMBLY_SIZE) {
+            } else if data.payload.len() > self.config.reassembly_buffer_size.min(REASSEMBLY_SIZE)
+            {
                 Self::reset_assembly(&mut self.receivers[slot]);
                 self.push_event(CoreEvent::Error { origin, reason: 10 })?;
             } else {
@@ -761,6 +1220,7 @@ impl<
                 state.assembly[..data.payload.len()].copy_from_slice(data.payload);
                 state.assembly_origin_ns = data.origin_ns;
                 state.assembly_first = data.sequence;
+                state.assembly_last_ns = rx_ns;
             }
         } else {
             let mut assembled = [0u8; REASSEMBLY_SIZE];
@@ -783,6 +1243,7 @@ impl<
                     state.assembly[start..start + data.payload.len()].copy_from_slice(data.payload);
                     state.assembly_len += data.payload.len();
                     state.assembly_chunk = data.chunk;
+                    state.assembly_last_ns = rx_ns;
                     if !data.more {
                         first = state.assembly_first;
                         origin_ns = state.assembly_origin_ns;
@@ -808,6 +1269,12 @@ impl<
             }
         }
         Ok(())
+    }
+
+    fn data_is_late(&self, data: &DataFrame<'a>, rx_ns: u64) -> bool {
+        self.config.clock_sync
+            && rx_ns >= data.origin_ns
+            && rx_ns - data.origin_ns > self.config.latency_deadline_us as u64 * 1000
     }
 
     fn prepare_delivery(&mut self, slot: usize, meta: DeliveryMeta) -> Result<bool, CoreError> {
@@ -901,9 +1368,7 @@ impl<
         rx_ns: u64,
     ) -> Result<(), CoreError> {
         let origin = data.sender;
-        let late = self.config.clock_sync
-            && rx_ns >= data.origin_ns
-            && rx_ns - data.origin_ns > self.config.latency_deadline_us as u64 * 1000;
+        let late = self.data_is_late(data, rx_ns);
         let ack = AckFrame {
             receiver: self.config.participant_id,
             origin,
@@ -934,15 +1399,12 @@ impl<
         state.hybrid_count += 1;
         if state.hybrid_count >= self.config.hybrid_ack_interval || (data.chunk > 0 && !data.more) {
             let sequence = Self::previous_sequence(state.expected);
-            let late = self.config.clock_sync
-                && rx_ns >= data.origin_ns
-                && rx_ns - data.origin_ns > self.config.latency_deadline_us as u64 * 1000;
             let ack = AckFrame {
                 receiver: self.config.participant_id,
                 origin: data.sender,
                 sequence,
                 ok: true,
-                late,
+                late: false,
                 skipped: false,
                 cumulative: true,
                 time_misalign: !self.config.clock_sync || rx_ns < data.origin_ns,
@@ -986,31 +1448,64 @@ impl<
         Ok(())
     }
 
-    fn report_gap(&mut self, slot: usize, first_missing: u16, count: u16) -> Result<(), CoreError> {
-        // Gap/NACK reports are observability feedback in every mode. Retry
-        // controls only whether the sender acts on the report, not whether the
-        // receiver emits it.
-        self.send_gap(slot, first_missing, count)
-    }
+    // ------------------------------------------------------------------
+    // R2 gap declaration, holdoff, and re-declaration.
+    // ------------------------------------------------------------------
 
-    fn send_gap(&mut self, slot: usize, first_missing: u16, count: u16) -> Result<(), CoreError> {
+    /// Declare a gap: emit the coalesced metric event once, then either report
+    /// immediately (TX/hybrid) or schedule the report behind the RX holdoff.
+    fn declare_gap(&mut self, slot: usize, first_missing: u16, count: u16) -> Result<(), CoreError> {
         let origin = self.receivers[slot].id.unwrap_or(0);
-        // Keep one metric event for the complete range. NACKs still cover every
-        // 255-frame chunk, but reporting the same range once avoids multiplying
-        // event-queue pressure by the number of chunks.
         self.push_event(CoreEvent::Gap {
             origin,
             first_missing,
             count,
         })?;
-        let mut remaining = count;
-        let mut first = first_missing;
+        let delay_us = self.effective_nack_delay_us();
+        let holdoff = if self.config.strategy == ObservabilityStrategy::Rx && delay_us > 0 {
+            let draw = if self.config.draw.is_some() {
+                self.draw() % (delay_us as u64 + 1)
+            } else {
+                // Deterministic default without a registered draw: no delay.
+                0
+            };
+            Some(self.now_ns.saturating_add(draw * 1000))
+        } else {
+            None
+        };
+        // A zero-jitter draw reports immediately rather than waiting for the
+        // next poll; only a strictly future holdoff defers the report.
+        let holdoff = holdoff.filter(|due| *due > self.now_ns);
+        {
+            let state = &mut self.receivers[slot];
+            state.gap_open = true;
+            state.gap_first = first_missing;
+            state.gap_count = count;
+            state.gap_reported_ns = None;
+            state.holdoff_due_ns = holdoff;
+        }
+        if holdoff.is_none() {
+            self.emit_gap_report(slot)?;
+        }
+        Ok(())
+    }
+
+    fn effective_nack_delay_us(&self) -> u32 {
+        let cap = (self.config.latency_deadline_us as u64 * self.config.nack_delay_deadline_percent as u64 / 100) as u32;
+        self.config.nack_report_delay_us.min(cap)
+    }
+
+    fn emit_gap_report(&mut self, slot: usize) -> Result<(), CoreError> {
+        let origin = self.receivers[slot].id.unwrap_or(0);
+        let first = self.receivers[slot].gap_first;
+        let mut remaining = self.receivers[slot].gap_count;
+        let mut sequence = first;
         while remaining > 0 {
             let chunk = remaining.min(255);
             let ack = AckFrame {
                 receiver: self.config.participant_id,
                 origin,
-                sequence: first,
+                sequence,
                 ok: false,
                 late: false,
                 skipped: true,
@@ -1021,8 +1516,184 @@ impl<
                 rx_ns: self.now_ns,
             };
             self.push_event(CoreEvent::Send(Frame::Ack(ack)))?;
-            first = first.wrapping_add(chunk);
+            sequence = sequence.wrapping_add(chunk as u16);
             remaining -= chunk;
+        }
+        self.receivers[slot].gap_reported_ns = Some(self.now_ns);
+        Ok(())
+    }
+
+    /// R2 clause 1: a silent in-window hole becomes a declared gap once
+    /// REORDER_TIMEOUT elapses without the missing frames arriving.
+    fn declare_timeout_holes(&mut self) -> Result<(), CoreError> {
+        let timeout_ns = self.config.reorder_timeout_us as u64 * 1000;
+        for slot in 0..MAX_ORIGINS {
+            if self.receivers[slot].id.is_none() {
+                continue;
+            }
+            let hole = match self.receivers[slot].hole_since_ns {
+                Some(hole) if self.now_ns.saturating_sub(hole) >= timeout_ns => hole,
+                _ => continue,
+            };
+            let _ = hole;
+            // Declare the smallest pending hole and advance.
+            let expected = self.receivers[slot].expected;
+            let mut first: Option<u16> = None;
+            let mut first_distance = u16::MAX;
+            for entry in self.receivers[slot].pending.iter().flatten() {
+                if let Frame::Data(data) = entry {
+                    let distance = Self::sequence_distance(expected, data.sequence);
+                    if distance < first_distance {
+                        first = Some(data.sequence);
+                        first_distance = distance;
+                    }
+                }
+            }
+            if let Some(first) = first {
+                self.declare_gap(slot, expected, first_distance)?;
+                self.receivers[slot].hole_since_ns = None;
+                self.receivers[slot].expected = first;
+                self.release_pending(slot)?;
+            } else {
+                self.receivers[slot].hole_since_ns = None;
+            }
+        }
+        Ok(())
+    }
+
+    /// R2 clause 2: holdoff firing and re-declaration at most once per
+    /// REORDER_TIMEOUT while a declared range stays open.
+    fn check_gap_reports(&mut self, now_ns: u64) -> Result<(), CoreError> {
+        let timeout_ns = self.config.reorder_timeout_us as u64 * 1000;
+        for slot in 0..MAX_ORIGINS {
+            if self.receivers[slot].id.is_none() || !self.receivers[slot].gap_open {
+                continue;
+            }
+            if let Some(due) = self.receivers[slot].holdoff_due_ns {
+                if now_ns >= due {
+                    self.receivers[slot].holdoff_due_ns = None;
+                    self.emit_gap_report(slot)?;
+                }
+                continue;
+            }
+            if let Some(reported) = self.receivers[slot].gap_reported_ns {
+                if now_ns.saturating_sub(reported) >= timeout_ns {
+                    let origin = self.receivers[slot].id.unwrap_or(0);
+                    let first = self.receivers[slot].gap_first;
+                    let count = self.receivers[slot].gap_count;
+                    self.push_event(CoreEvent::Gap {
+                        origin,
+                        first_missing: first,
+                        count,
+                    })?;
+                    self.emit_gap_report(slot)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn expire_assemblies(&mut self, now_ns: u64) -> Result<(), CoreError> {
+        let timeout_ns = self.config.message_timeout_us as u64 * 1000;
+        for slot in 0..MAX_ORIGINS {
+            let state = &mut self.receivers[slot];
+            if state.id.is_none() || !state.assembly_active {
+                continue;
+            }
+            if now_ns.saturating_sub(state.assembly_last_ns) >= timeout_ns {
+                let origin = state.id.unwrap_or(0);
+                Self::reset_assembly(state);
+                self.push_event(CoreEvent::Error { origin, reason: 3 })?;
+            }
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------
+    // R1 reliable per-receiver release accounting.
+    // ------------------------------------------------------------------
+
+    fn tracked_receiver_bits(&self) -> u32 {
+        let mut bits = 0u32;
+        for slot in 0..MAX_TRACKED_RECEIVERS {
+            if self.tracked[slot].occupied {
+                bits |= 1u32 << slot;
+            }
+        }
+        bits
+    }
+
+    fn tracked_slot_for(&self, receiver: u16) -> Option<usize> {
+        (0..MAX_TRACKED_RECEIVERS).find(|index| {
+            self.tracked[*index].occupied && self.tracked[*index].id == receiver
+        })
+    }
+
+    /// Implicit join on first feedback. Returns `Err(TooManyReceivers)` after
+    /// notifying the application when the bounded table is full.
+    fn join_tracked(&mut self, receiver: u16) -> Result<usize, CoreError> {
+        if let Some(slot) = self.tracked_slot_for(receiver) {
+            return Ok(slot);
+        }
+        if self.tracked_receiver_bits().count_ones() as usize
+            >= self.config.max_tracked_receivers.min(MAX_TRACKED_RECEIVERS)
+        {
+            self.push_event(CoreEvent::Error {
+                origin: receiver,
+                reason: 42,
+            })?;
+            return Err(CoreError::TooManyReceivers);
+        }
+        let slot = (0..MAX_TRACKED_RECEIVERS)
+            .find(|index| !self.tracked[*index].occupied)
+            .expect("checked capacity above");
+        self.tracked[slot] = TrackedReceiver {
+            occupied: true,
+            id: receiver,
+            last_feedback_ns: self.now_ns,
+            stale_announced: false,
+        };
+        Ok(slot)
+    }
+
+    fn touch_tracked(&mut self, slot: usize) {
+        self.tracked[slot].last_feedback_ns = self.now_ns;
+        self.tracked[slot].stale_announced = false;
+    }
+
+    fn check_receiver_liveness(&mut self, now_ns: u64) -> Result<(), CoreError> {
+        if !self.config.reliable || self.config.receiver_liveness_timeout_us == 0 {
+            return Ok(());
+        }
+        let timeout_ns = self.config.receiver_liveness_timeout_us as u64 * 1000;
+        for slot in 0..MAX_TRACKED_RECEIVERS {
+            if !self.tracked[slot].occupied || self.tracked[slot].stale_announced {
+                continue;
+            }
+            if now_ns.saturating_sub(self.tracked[slot].last_feedback_ns) >= timeout_ns {
+                let receiver = self.tracked[slot].id;
+                let since = self.tracked[slot].last_feedback_ns;
+                self.tracked[slot].stale_announced = true;
+                self.push_event(CoreEvent::ReceiverLiveness {
+                    receiver,
+                    since_ns: since,
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Application-controlled release of a silent tracked receiver after a
+    /// `ReceiverLiveness` event. This deliberately weakens the reliable
+    /// guarantee and is only ever initiated by the embedding application.
+    pub fn drop_tracked_receiver(&mut self, receiver: u16) -> Result<(), CoreError> {
+        if let Some(slot) = self.tracked_slot_for(receiver) {
+            self.tracked[slot] = TrackedReceiver {
+                occupied: false,
+                id: 0,
+                last_feedback_ns: 0,
+                stale_announced: false,
+            };
         }
         Ok(())
     }
@@ -1033,6 +1704,12 @@ impl<
         }
         if ack.skipped {
             self.loss_reports_received = self.loss_reports_received.saturating_add(1);
+            if self.config.reliable {
+                // A loss report is feedback: the reporting receiver joins the
+                // tracked set so its later ACK is required for release.
+                self.join_tracked(ack.receiver)?;
+                self.touch_tracked(self.tracked_slot_for(ack.receiver).unwrap_or(0));
+            }
             if !self.config.retry_enabled() {
                 return Ok(());
             }
@@ -1052,6 +1729,11 @@ impl<
             return Ok(());
         }
         self.ack_received = self.ack_received.saturating_add(1);
+
+        if self.config.reliable {
+            return self.accept_reliable_ack(ack);
+        }
+
         let mut removed = 0u64;
         for entry in self.retry.iter_mut().flatten() {
             let Frame::Data(data) = entry.frame else {
@@ -1083,7 +1765,13 @@ impl<
             match self.last_cumulative_ack {
                 Some(last) if Self::seq_older_or_equal(ack.sequence, last) => 0,
                 Some(last) => ack.sequence.wrapping_sub(last) as u64,
-                None => ack.sequence.wrapping_add(1) as u64,
+                None => match self.first_sent_sequence {
+                    // R10.2: deltas are measured in the sender's own space.
+                    Some(first) if Self::seq_older_or_equal(first, ack.sequence) => {
+                        u64::from(Self::sequence_distance(first, ack.sequence)) + 1
+                    }
+                    _ => 0,
+                },
             }
         } else if covered_by_cumulative || self.last_ack_sequence == Some(ack.sequence) {
             0
@@ -1120,33 +1808,170 @@ impl<
         Ok(())
     }
 
-    fn accept_discovery(&mut self, discovery: DiscoveryFrame, rx_ns: u64) -> Result<(), CoreError> {
-        if discovery.id_request && discovery.sender != self.config.participant_id {
-            self.send_discovery(false)?;
-            return Ok(());
+    /// R1: reliable release requires every tracked receiver's coverage of the
+    /// frame: a frame ACK of that sequence or a cumulative ACK at or past it.
+    fn accept_reliable_ack(&mut self, ack: AckFrame) -> Result<(), CoreError> {
+        let slot = self.join_tracked(ack.receiver)?;
+        self.touch_tracked(slot);
+        let bit = 1u32 << slot;
+        let tracked = self.tracked_receiver_bits();
+        let mut release: [bool; MAX_FRAMES] = [false; MAX_FRAMES];
+        for (index, entry) in self.retry.iter_mut().enumerate() {
+            let Some(entry) = entry else {
+                continue;
+            };
+            let Frame::Data(data) = entry.frame else {
+                continue;
+            };
+            let covered = (ack.cumulative && Self::seq_older_or_equal(data.sequence, ack.sequence))
+                || (!ack.cumulative && data.sequence == ack.sequence);
+            if covered {
+                entry.acked_mask |= bit;
+            }
+            if entry.acked_mask & tracked == tracked {
+                release[index] = true;
+            }
+        }
+        for index in 0..MAX_FRAMES {
+            if release[index] {
+                self.retry[index] = None;
+                self.frames_acked = self.frames_acked.saturating_add(1);
+            }
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------
+    // R6 discovery: deterministic arbiter with presence events.
+    // ------------------------------------------------------------------
+
+    fn accept_discovery(
+        &mut self,
+        discovery: DiscoveryFrame,
+        _rx_ns: u64,
+    ) -> Result<(), CoreError> {
+        // R6.2: every observed discovery frame produces exactly one presence
+        // event. The core keeps no peer table. TIME state is never touched
+        // here (R7): the core never changes clock or clock_sync from a frame.
+        self.push_event(CoreEvent::DiscoveryObserved(DiscoveryInfo {
+            sender: discovery.sender,
+            established: discovery.established,
+            conflict: discovery.conflict,
+            announce_request: discovery.announce_request,
+            id_request: discovery.id_request,
+            retry_ordinal: discovery.retry_ordinal,
+        }))?;
+        if self.config.reliable
+            && discovery.established
+            && discovery.sender != self.config.participant_id
+        {
+            // R1 membership: explicit interest via establishment announcements.
+            let slot = self.join_tracked(discovery.sender)?;
+            self.touch_tracked(slot);
         }
         if discovery.sender == self.config.participant_id {
-            if discovery.established {
+            if discovery.id_request {
+                if self.discovery_state == DiscoveryState::Established {
+                    // R6.1: the holder answers a probe for its own ID.
+                    self.send_discovery(false)?;
+                }
+                return Ok(());
+            }
+            if discovery.established || discovery.conflict {
                 self.push_event(CoreEvent::Error {
                     origin: self.config.participant_id,
                     reason: 8,
                 })?;
-            } else if discovery.id_request {
-                self.send_discovery_conflict()?;
-            } else if discovery.conflict {
-                self.push_event(CoreEvent::Error {
-                    origin: self.config.participant_id,
-                    reason: 8,
-                })?;
+                if self.discovery_state == DiscoveryState::Established && discovery.established {
+                    self.discovery_state = DiscoveryState::Conflict;
+                    self.send_discovery_conflict()?;
+                }
+                if self.config.dynamic_discovery {
+                    // R6.4: abandon the candidate/contested ID behind a
+                    // randomized backoff, then request a rebind from the app.
+                    self.begin_rebind()?;
+                }
             }
             return Ok(());
         }
-        if discovery.announce_request {
-            self.send_discovery(false)?;
+        if discovery.id_request {
+            // R6.1: a non-holder never responds; a node in its own candidate
+            // window responds to nothing.
+            return Ok(());
         }
-        if discovery.time_announce {
-            self.now_ns = rx_ns;
-            self.config.clock_sync = true;
+        if discovery.announce_request {
+            if self.discovery_state == DiscoveryState::Established {
+                // R6.1: answer after an integrator-supplied jitter draw.
+                let jitter = if self.config.draw.is_some() {
+                    self.draw() % (self.config.discovery_retry_period_us as u64 + 1)
+                } else {
+                    0
+                };
+                if jitter == 0 {
+                    self.send_discovery(false)?;
+                } else {
+                    self.announce_reply_due_ns =
+                        Some(self.now_ns.saturating_add(jitter * 1000));
+                }
+            }
+            return Ok(());
+        }
+        Ok(())
+    }
+
+    fn begin_rebind(&mut self) -> Result<(), CoreError> {
+        // Randomized backoff in [DISCOVERY_BACKOFF_MIN_US, MAX_US] (R6.4). The
+        // integrator/helper library supplies the draw (R6.3); without one the
+        // core uses the configured minimum deterministically.
+        let span = self
+            .config
+            .discovery_backoff_max_us
+            .saturating_sub(self.config.discovery_backoff_min_us) as u64;
+        let draw = if self.config.draw.is_some() && span > 0 {
+            self.draw() % (span + 1)
+        } else {
+            0
+        };
+        self.rebind_due_ns = Some(
+            self.now_ns
+                .saturating_add((self.config.discovery_backoff_min_us as u64 + draw) * 1000),
+        );
+        Ok(())
+    }
+
+    fn poll_discovery(&mut self, now_ns: u64) -> Result<(), CoreError> {
+        if let Some(due) = self.rebind_due_ns {
+            if now_ns >= due {
+                self.rebind_due_ns = None;
+                self.push_event(CoreEvent::RebindNeeded)?;
+            }
+        }
+        if let Some(due) = self.announce_reply_due_ns {
+            if now_ns >= due {
+                self.announce_reply_due_ns = None;
+                if self.discovery_state == DiscoveryState::Established {
+                    self.send_discovery(false)?;
+                }
+            }
+        }
+        if let Some(due) = self.discovery_window_due_ns {
+            if now_ns >= due && self.discovery_state == DiscoveryState::Candidate {
+                self.discovery_window_due_ns = None;
+                self.discovery_state = DiscoveryState::Established;
+                self.send_discovery(false)?;
+            }
+        }
+        if self.discovery_state == DiscoveryState::Established
+            && self.config.discovery_announce_period_us > 0
+        {
+            let period_ns = self.config.discovery_announce_period_us as u64 * 1000;
+            let due = match self.last_established_announcement_ns {
+                None => true,
+                Some(last) => now_ns.saturating_sub(last) >= period_ns,
+            };
+            if due {
+                self.send_discovery(false)?;
+            }
         }
         Ok(())
     }
@@ -1158,29 +1983,38 @@ impl<
             conflict: false,
             announce_request: false,
             id_request: request,
-            time_announce: false,
             retry_ordinal: self.discovery_retry_ordinal,
             origin_ns: self.now_ns,
         };
         self.discovery_retry_ordinal = self.discovery_retry_ordinal.wrapping_add(1);
         if !request {
-            self.discovery_established = true;
+            self.discovery_state = DiscoveryState::Established;
             self.last_established_announcement_ns = Some(self.now_ns);
         }
         self.push_event(CoreEvent::Send(Frame::Discovery(discovery)))
     }
 
+    /// Manual discovery-window completion path for integrators that own the
+    /// discovery timer; `poll` drives the same transition automatically when
+    /// `request_discovery_id` armed the window.
     pub fn discovery_window_elapsed(&mut self) -> Result<(), CoreError> {
-        if !self.discovery_established || self.last_established_announcement_ns.is_none() {
-            self.discovery_established = true;
+        if self.discovery_state == DiscoveryState::Candidate {
+            self.discovery_window_due_ns = None;
+            self.discovery_state = DiscoveryState::Established;
             self.send_discovery(false)?;
-        } else if self.config.discovery_announce_period_us > 0 {
-            let elapsed = self
-                .now_ns
-                .saturating_sub(self.last_established_announcement_ns.unwrap_or(self.now_ns));
-            if elapsed >= self.config.discovery_announce_period_us as u64 * 1000 {
+        } else if self.discovery_state == DiscoveryState::Established {
+            let period = self.config.discovery_announce_period_us as u64 * 1000;
+            let due = self.last_established_announcement_ns.is_none()
+                || self
+                    .now_ns
+                    .saturating_sub(self.last_established_announcement_ns.unwrap_or(self.now_ns))
+                    >= period;
+            if self.last_established_announcement_ns.is_none() || (period > 0 && due) {
                 self.send_discovery(false)?;
             }
+        } else {
+            self.discovery_state = DiscoveryState::Established;
+            self.send_discovery(false)?;
         }
         Ok(())
     }
@@ -1192,7 +2026,6 @@ impl<
             conflict: true,
             announce_request: false,
             id_request: false,
-            time_announce: false,
             retry_ordinal: 0,
             origin_ns: self.now_ns,
         };
@@ -1203,7 +2036,13 @@ impl<
         self.send_discovery(false)
     }
 
+    /// Begin (or re-begin after conflict backoff) a dynamic candidate window
+    /// under the configured ID. The window expiry is driven by `poll`, and at
+    /// expiry the core announces `ID_ESTABLISHED`.
     pub fn request_discovery_id(&mut self) -> Result<(), CoreError> {
+        self.discovery_state = DiscoveryState::Candidate;
+        self.discovery_window_due_ns =
+            Some(self.now_ns.saturating_add(self.config.discovery_window_us as u64 * 1000));
         self.send_discovery(true)
     }
 
@@ -1231,7 +2070,8 @@ impl<
             }
         }
         if let Some(first) = first {
-            self.report_gap(slot, expected, first_distance)?;
+            self.declare_gap(slot, expected, first_distance)?;
+            self.receivers[slot].hole_since_ns = None;
             self.receivers[slot].expected = first;
             self.release_pending(slot)?;
         }

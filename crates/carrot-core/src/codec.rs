@@ -1,4 +1,3 @@
-use crate::crc::crc16_ccitt_false;
 use crate::frame::{AckFrame, DataFrame, DiscoveryFrame, Frame, FrameKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +52,9 @@ pub struct DecodedDatagram<'frames, 'payload> {
     pub frames: &'frames [Frame<'payload>],
     pub batched: bool,
     pub mtu: usize,
+    /// R8.2: entries discarded as semantic core-frame failures while the
+    /// envelope stayed valid. The transport reports one core error event each.
+    pub semantic_errors: usize,
 }
 
 fn put_u16(out: &mut [u8], offset: usize, value: u16) {
@@ -188,9 +190,6 @@ pub fn encode_frame<'a>(frame: &Frame<'a>) -> Result<EncodedFrame<'a>, CodecErro
             if frame.id_request {
                 flags |= 1 << 3;
             }
-            if frame.time_announce {
-                flags |= 1 << 4;
-            }
             encoded.header[2] = flags;
             encoded.header[3] = frame.retry_ordinal;
             put_u64(&mut encoded.header, 4, frame.origin_ns);
@@ -302,9 +301,9 @@ pub fn decode_frame(bytes: &[u8]) -> Result<(Frame<'_>, usize), CodecError> {
             data.origin_ns = read_u64(bytes, 8);
             data.chunk = read_u32(bytes, 20);
             data.payload = &bytes[24..];
-            if data.crc != crc16_ccitt_false(data.payload) {
-                return Err(CodecError::ChecksumMismatch);
-            }
+            // Payload CRC is verified by the core (core 3.3/7.4): a mismatch is
+            // a per-frame semantic failure, never a wire parse failure, so one
+            // corrupt frame cannot hide the others in a batch envelope.
             Ok((Frame::Data(data), bytes.len()))
         }
         Frame::Ack(mut ack) => {
@@ -343,14 +342,14 @@ pub fn decode_frame(bytes: &[u8]) -> Result<(Frame<'_>, usize), CodecError> {
                 return Err(CodecError::InvalidLength);
             }
             let flags = bytes[2];
-            if flags & 0xE0 != 0 {
+            if flags & 0xF0 != 0 {
                 return Err(CodecError::InvalidFlags);
             }
             discovery.established = flags & (1 << 0) != 0;
             discovery.conflict = flags & (1 << 1) != 0;
             discovery.announce_request = flags & (1 << 2) != 0;
             discovery.id_request = flags & (1 << 3) != 0;
-            discovery.time_announce = flags & (1 << 4) != 0;
+            // R7: TIME_ANNOUNCE removed; bit 4 is reserved (see 0xF0 rejection above).
             discovery.retry_ordinal = bytes[3];
             discovery.origin_ns = read_u64(bytes, 4);
             Ok((Frame::Discovery(discovery), bytes.len()))
@@ -377,6 +376,7 @@ pub fn decode_datagram_into<'bytes, 'out>(
             frames: &frames_out[..1],
             batched: false,
             mtu,
+            semantic_errors: 0,
         });
     }
 
@@ -396,7 +396,10 @@ pub fn decode_datagram_into<'bytes, 'out>(
 
     let mut offset = 8usize;
     let mut index = 0usize;
-    while index < count {
+    let mut entry = 0usize;
+    let mut semantic_errors = 0usize;
+    while entry < count {
+        entry += 1;
         if offset + 2 > bytes.len() {
             return Err(CodecError::InvalidBatch);
         }
@@ -405,30 +408,39 @@ pub fn decode_datagram_into<'bytes, 'out>(
         if frame_len == 0 || offset + frame_len > bytes.len() {
             return Err(CodecError::InvalidBatch);
         }
-        let (frame, consumed) = decode_frame(&bytes[offset..offset + frame_len])?;
-        if consumed != frame_len {
-            return Err(CodecError::InvalidBatch);
+        // R8.2 per-entry isolation: a structural envelope failure rejects the
+        // datagram, while a semantic entry failure discards only that entry.
+        // `frame_length` stays authoritative for skipping to the next entry.
+        match decode_frame(&bytes[offset..offset + frame_len]) {
+            Ok((frame, consumed)) => {
+                if consumed != frame_len {
+                    return Err(CodecError::InvalidBatch);
+                }
+                frames_out[index] = frame;
+                index += 1;
+            }
+            Err(CodecError::ChecksumMismatch) => unreachable!("checked by core"),
+            Err(_) => semantic_errors += 1,
         }
-        frames_out[index] = frame;
         offset += frame_len;
-        index += 1;
     }
     if offset != bytes.len() {
         return Err(CodecError::InvalidBatch);
     }
 
-    let frames = &frames_out[..count];
-    let mut wire_size = 8usize;
-    for frame in frames {
-        wire_size += 2 + frame.wire_len();
+    let frames = &frames_out[..index];
+    let _ = count;
+    if index == 0 {
+        return Err(CodecError::InvalidBatch);
     }
-    if wire_size != bytes.len() || wire_size > mtu {
+    if bytes.len() > mtu {
         return Err(CodecError::MtuExceeded);
     }
     Ok(DecodedDatagram {
         frames,
         batched: true,
         mtu,
+        semantic_errors,
     })
 }
 
@@ -437,6 +449,7 @@ mod tests {
     extern crate std;
 
     use super::*;
+    use crate::crc::crc16_ccitt_false;
     use crate::frame::{AckFrame, DataFrame, DiscoveryFrame};
 
     fn data<'a>(sequence: u16, payload: &'a [u8]) -> Frame<'a> {
@@ -478,7 +491,6 @@ mod tests {
             conflict: false,
             announce_request: false,
             id_request: false,
-            time_announce: false,
             retry_ordinal: 3,
             origin_ns: 1234,
         })
@@ -508,16 +520,36 @@ mod tests {
     }
 
     #[test]
-    fn corrupted_payload_is_rejected() {
+    fn corrupted_payload_passes_with_bad_crc_to_the_core() {
         let frame = data(0, b"abc");
         let encoded = encode_frame(&frame).unwrap();
         let mut bytes = [0u8; 32];
         let written = encoded.write_to(&mut bytes).unwrap();
         bytes[24] += 1;
-        assert_eq!(
-            decode_frame(&bytes[..written]),
-            Err(CodecError::ChecksumMismatch)
-        );
+        let (decoded, _) = decode_frame(&bytes[..written]).unwrap();
+        match decoded {
+            Frame::Data(data) => assert_ne!(data.crc, crc16_ccitt_false(data.payload)),
+            _ => panic!("wrong frame kind"),
+        }
+    }
+
+    #[test]
+    fn batch_isolates_semantic_failures() {
+        let frames = [data(7, b"123456789"), data(8, b"abcdefg")];
+        let mut bytes = [0u8; 256];
+        let written = encode_datagram_into(&frames, true, 256, &mut bytes).unwrap();
+        // Set reserved flag bits on the second entry only (semantic frame-rule
+        // failure; CRC failures pass through to the core instead).
+        // Layout: header 8 + len1 2 + frame1 (24 + 9) + len2 2 + frame2;
+        // the data flags byte sits at frame offset 4.
+        let second_entry_flags = 8 + 2 + (24 + 9) + 2 + 4;
+        bytes[second_entry_flags] = 0x20;
+        let mut decoded_frames = [Frame::default(), Frame::default()];
+        let decoded = decode_datagram_into(&bytes[..written], true, 256, &mut decoded_frames)
+            .expect("batch decode");
+        assert_eq!(decoded.semantic_errors, 1);
+        assert_eq!(decoded.frames.len(), 1);
+        assert_eq!(decoded.frames[0], frames[0]);
     }
 
     #[test]

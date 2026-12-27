@@ -12,7 +12,7 @@ pub enum StaleDataPolicy {
     Latest,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Config {
     pub participant_id: u16,
     pub strategy: ObservabilityStrategy,
@@ -41,6 +41,18 @@ pub struct Config {
     pub discovery_max_retries: u16,
     pub discovery_backoff_min_us: u32,
     pub discovery_backoff_max_us: u32,
+    /// R2: maximum RX-strategy loss-report holdoff in microseconds.
+    pub nack_report_delay_us: u32,
+    /// R2: effective holdoff cap as a percentage of the latency deadline.
+    pub nack_delay_deadline_percent: u32,
+    /// R1: reliable receiver tracking table bound.
+    pub max_tracked_receivers: usize,
+    /// R1: silent tracked receiver liveness event timeout; 0 disables.
+    pub receiver_liveness_timeout_us: u32,
+    /// R6.3: caller-supplied randomness draw (state -> value). With `None`
+    /// every randomized behavior collapses to its deterministic minimum.
+    pub draw: Option<fn(&mut u64) -> u64>,
+    pub draw_state: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +68,9 @@ pub enum ConfigError {
     InvalidDiscoveryBackoff,
     InvalidReliableStrategy,
     InvalidReliableRetry,
+    InvalidWindowCombination,
+    InvalidTrackedReceivers,
+    InvalidNackDelay,
 }
 
 impl Config {
@@ -88,6 +103,12 @@ impl Config {
             discovery_max_retries: 2,
             discovery_backoff_min_us: 100_000,
             discovery_backoff_max_us: 900_000,
+            nack_report_delay_us: 100,
+            nack_delay_deadline_percent: 10,
+            max_tracked_receivers: 16,
+            receiver_liveness_timeout_us: 1_000_000,
+            draw: None,
+            draw_state: 0,
         }
     }
 
@@ -100,6 +121,16 @@ impl Config {
         }
         if self.reorder_window == 0 || self.reorder_window >= 32768 {
             return Err(ConfigError::InvalidReorderWindow);
+        }
+        // R10.7: retention and reorder spans must stay below the half-space.
+        if self.retry_window + self.reorder_window >= 32768 {
+            return Err(ConfigError::InvalidWindowCombination);
+        }
+        if self.max_tracked_receivers == 0 || self.max_tracked_receivers > 32 {
+            return Err(ConfigError::InvalidTrackedReceivers);
+        }
+        if self.nack_delay_deadline_percent > 100 {
+            return Err(ConfigError::InvalidNackDelay);
         }
         if self.hybrid_ack_interval == 0 {
             return Err(ConfigError::InvalidHybridInterval);
