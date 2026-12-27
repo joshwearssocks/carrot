@@ -378,7 +378,12 @@ impl Metrics {
         } else {
             expected.max(self.messages_received.saturating_add(lost))
         };
-        let loss_ratio_valid = loss_denominator > 0 || lost == 0;
+        // Spec: `loss_ratio_valid = false` / human `n/a` whenever no
+        // meaningful denominator exists — a read-mode client has no
+        // receive-side baseline and must never display a valid-looking zero;
+        // its send-side losses remain visible through nonzero `lost_messages`
+        // (retry exhaustion, backpressure drops).
+        let loss_ratio_valid = loss_denominator > 0 && (has_receive_baseline || lost > 0);
         let loss_ratio = if loss_ratio_valid && loss_denominator > 0 {
             (lost as f64 / loss_denominator as f64).min(1.0)
         } else {

@@ -952,3 +952,30 @@ is small relative to the ~10 ms WiFi RTT. RX-strategy senders intentionally
 cannot recover on high-RTT paths because their bounded cache has evicted the
 reported sequences — matches the spec's "RX retry is best-effort only".
 `kube` remained unreachable throughout and stays untested.
+
+### kube (WiFi client) integration, two wired servers (2026-07-27)
+
+| scenario | result |
+|---|---|
+| broadcast RX, ai flood 1024 B → kube | 62 Mbps, 93 % loss reported, 0 false duplicates |
+| broadcast RX, ai+zen flood 1400 B → kube | 150 Mbps, 87 % loss, 0 duplicates, both server aggregates collected with `--stats-retries 12` |
+| read, **TX reliable, two tracked receivers** (ai+zen) over kube's lossy uplink | **both servers 5 000/5 000, 0 % final**; 1 686 retries (~34 % of frames retransmitted); `ACKs=13326` ≈ 2 ACKs/frame + retry re-ACKs; `tx_unconfirmed=0` — R1 coverage-mask release across two receivers verified end-to-end |
+| kube as broadcast **sender** → laptop client | kube multicast TX capped ~103 Mbps server-side (0 % at sender), laptop received 64.5 Mbps with 37 % wireless-hop loss |
+| echo, dynamic discovery, kube → ai | exposed two defects (below), fixed; after fix both runs show `Start missing: false`, 42 % echo RTT success, honest 57.5 % client loss on the client's own sent baseline |
+
+Two real defects surfaced only on kube's bursty WiFi uplink and fixed:
+
+1. **START retransmissions were back-to-back and hard-coded (3 copies).**
+   Burst loss destroyed all copies together; the server never activated and
+   entire echo runs died. START is now retransmitted `--start-retries`
+   (default 5) times at `--start-retry-ms` (default 20 ms) spacing, matching
+   the spec's "retransmitted a configurable number of times". Server
+   duplicate-START idempotence re-confirmed.
+2. **Loss validity was wrong for baseline-less runs.** `loss_ratio_valid`
+   was computed `denominator > 0 || lost == 0`, so a read client (and an
+   echo client whose STATS never arrived) printed a valid-looking `0.00 %`.
+   Now `denominator > 0 && (has_receive_baseline || lost > 0)`: read clients
+   print `Loss: n/a` (send-side losses still appear as nonzero
+   `lost_messages`), and the echo client seeds its own sent-count baseline
+   per spec. Verified: reliable read client prints `Lost: 0  Loss: n/a`
+   while both servers print `0.00 %`.

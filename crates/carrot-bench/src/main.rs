@@ -158,6 +158,20 @@ struct Cli {
     #[arg(
         long,
         default_value_t = 5,
+        help_heading = "Test",
+        help = "Number of START transmissions spaced by --start-retry-ms"
+    )]
+    start_retries: u32,
+    #[arg(
+        long,
+        default_value_t = 20,
+        help_heading = "Test",
+        help = "START retransmission interval in milliseconds; spacing survives burst loss"
+    )]
+    start_retry_ms: u64,
+    #[arg(
+        long,
+        default_value_t = 5,
         help_heading = "Output",
         help = "Number of STOP transmissions"
     )]
@@ -1816,6 +1830,12 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
     metrics.client_broadcast = operation == Operation::Broadcast;
     metrics.client_echo = operation == Operation::Echo;
     metrics.track_gaps = operation == Operation::Broadcast;
+    if operation == Operation::Echo {
+        if let Some(count) = count_mode {
+            // Spec: the echo-mode client uses its own sent-count baseline.
+            metrics.expected_messages = Some(count.min(u64::from(u32::MAX)));
+        }
+    }
     transport
         .set_read_timeout(Some(Duration::from_millis(1)))
         .map_err(|error| error.to_string())?;
@@ -1832,7 +1852,9 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
         (0, 0)
     };
     let start_message = setup_message(cli, test_id, expected_messages, expected_bytes, &mut arena)?;
-    for attempt in 0..3 {
+    // Spec: START is retransmitted a configurable number of times with
+    // spacing; back-to-back copies die together in a single burst.
+    for attempt in 0..cli.start_retries.max(1) {
         send_control(
             &mut Endpoint::Client(&mut metrics),
             &mut core,
@@ -1844,8 +1866,8 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
             unix_ns(),
             &start_message,
         )?;
-        if attempt < 2 {
-            std::thread::yield_now();
+        if attempt + 1 < cli.start_retries.max(1) {
+            std::thread::sleep(Duration::from_millis(cli.start_retry_ms));
         }
     }
 
