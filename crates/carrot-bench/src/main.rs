@@ -48,6 +48,12 @@ enum TransportKind {
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
+enum FeedbackArg {
+    Group,
+    Unicast,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
 enum OperationArg {
     Read,
     Echo,
@@ -83,6 +89,14 @@ struct Cli {
     transport: TransportKind,
     #[arg(long, default_value = "239.255.0.42", help_heading = "Transport")]
     group: Ipv4Addr,
+    #[arg(
+        long,
+        value_enum,
+        default_value_t = FeedbackArg::Group,
+        help_heading = "Transport",
+        help = "Feedback (ACK/NACK) addressing: multicast group or unicast to observed sources"
+    )]
+    feedback: FeedbackArg,
     #[arg(long, help_heading = "Transport")]
     interface: Option<Ipv4Addr>,
     #[arg(long, default_value_t = 45678, help_heading = "Transport")]
@@ -681,7 +695,7 @@ fn drain_sender_events(
             CoreEvent::Send(frame) => {
                 if outgoing_len == outgoing.len() {
                     transport
-                        .send_frames(&outgoing[..outgoing_len], out)
+                        .send_frames_routed(&outgoing[..outgoing_len], out)
                         .map_err(|error| error.to_string())?;
                     outgoing_len = 0;
                 }
@@ -752,7 +766,7 @@ fn drain_sender_events(
     }
     if outgoing_len > 0 {
         transport
-            .send_frames(&outgoing[..outgoing_len], out)
+            .send_frames_routed(&outgoing[..outgoing_len], out)
             .map_err(|error| error.to_string())?;
     }
     metrics.update_observability(core.observability_stats());
@@ -821,6 +835,9 @@ fn poll_sender<'a>(
             break;
         };
         let rx_ns = received.rx_ns;
+        for _ in 0..received.semantic_errors {
+            core.note_frame_parse_error().map_err(|error| error.to_string())?;
+        }
         for frame in received.frames.iter().copied() {
             if metrics.suppress_self_discovery
                 && suppress_loopback_frame(frame, core.config().participant_id)
@@ -1101,6 +1118,9 @@ fn poll_receiver<'a>(
         return Ok(false);
     };
     let rx_ns = received.rx_ns;
+    for _ in 0..received.semantic_errors {
+        core.note_frame_parse_error().map_err(|error| error.to_string())?;
+    }
     for frame in received.frames.iter().copied() {
         if state.suppress_self_discovery && suppress_loopback_frame(frame, state.participant_id) {
             continue;
@@ -1167,7 +1187,7 @@ fn drain_receiver_events(
             CoreEvent::Send(frame) => {
                 if outgoing_len == outgoing.len() {
                     transport
-                        .send_frames(&outgoing[..outgoing_len], out)
+                        .send_frames_routed(&outgoing[..outgoing_len], out)
                         .map_err(|error| error.to_string())?;
                     outgoing_len = 0;
                 }
@@ -1220,7 +1240,7 @@ fn drain_receiver_events(
     }
     if outgoing_len > 0 {
         transport
-            .send_frames(&outgoing[..outgoing_len], out)
+            .send_frames_routed(&outgoing[..outgoing_len], out)
             .map_err(|error| error.to_string())?;
     }
     state
@@ -1741,6 +1761,9 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
     transport
         .set_multicast_loop(cli.loopback)
         .map_err(|error| error.to_string())?;
+    if matches!(cli.feedback, FeedbackArg::Unicast) {
+        transport.set_feedback_unicast(true);
+    }
     if cli.wire_arena_mb == 0 {
         return Err("wire arena size must be greater than zero".into());
     }
@@ -1753,6 +1776,8 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
         Some(id) => id,
         None => negotiate_id(&transport, &mut out, &mut discovery_arena, max_payload)?,
     };
+    BenchTransport::set_local_participant(&transport, participant_id)
+        .map_err(|error| error.to_string())?;
     let mut core = BenchCore::new(make_config(cli, participant_id, max_payload)?)
         .map_err(|error| error.to_string())?;
     let arena_capacity = if let Some(count) = count_mode {
@@ -2149,6 +2174,9 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
     transport
         .set_multicast_loop(cli.loopback)
         .map_err(|error| error.to_string())?;
+    if matches!(cli.feedback, FeedbackArg::Unicast) {
+        transport.set_feedback_unicast(true);
+    }
     if cli.wire_arena_mb == 0 {
         return Err("wire arena size must be greater than zero".into());
     }
@@ -2164,6 +2192,8 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
         Some(id) => id,
         None => negotiate_id(&transport, &mut out, &mut discovery_arena, max_payload)?,
     };
+    BenchTransport::set_local_participant(&transport, participant_id)
+        .map_err(|error| error.to_string())?;
     let mut core = BenchCore::new(make_config(cli, participant_id, max_payload)?)
         .map_err(|error| error.to_string())?;
     let clock_sync = cli.clock_sync && !cli.no_sync;
@@ -2244,6 +2274,10 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
             received_any = true;
             if let Some(received) = received {
                 let rx_ns = received.rx_ns;
+                for _ in 0..received.semantic_errors {
+                    core.note_frame_parse_error()
+                        .map_err(|error| error.to_string())?;
+                }
                 for frame in received.frames.iter().copied() {
                     if state.suppress_self_discovery
                         && suppress_loopback_frame(frame, participant_id)

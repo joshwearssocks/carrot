@@ -12,6 +12,9 @@ use std::time::Duration;
 pub struct ReceivedFrames<'frames, 'payload> {
     pub frames: &'frames [Frame<'payload>],
     pub rx_ns: u64,
+    /// Batch entries discarded as semantic core-frame failures (R8.2). The
+    /// application reports one core error event per discarded entry.
+    pub semantic_errors: usize,
 }
 
 pub trait BenchTransport {
@@ -30,11 +33,25 @@ pub trait BenchTransport {
 
     fn send_frames<'a>(&self, frames: &[Frame<'a>], out: &mut [u8]) -> Result<usize, String>;
 
+    /// Send frames with feedback routing (ACK frames unicast when the
+    /// transport's unicast feedback mode is enabled). Default: group send.
+    fn send_frames_routed<'a>(&self, frames: &[Frame<'a>], out: &mut [u8]) -> Result<usize, String> {
+        self.send_frames(frames, out)
+    }
+
     fn recv_frames<'frames, 'payload>(
         &self,
         frames_out: &'frames mut [Frame<'payload>],
         wire_out: &'payload mut [u8],
     ) -> Result<Option<ReceivedFrames<'frames, 'payload>>, String>;
+
+    fn set_feedback_unicast(&self, _enabled: bool) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn set_local_participant(&self, _participant: u16) -> Result<(), String> {
+        Ok(())
+    }
 
     fn set_read_timeout(&self, timeout: Option<Duration>) -> Result<(), String>;
 
@@ -68,6 +85,7 @@ impl BenchTransport for UdpTransport {
         Ok(ReceivedFrames {
             frames: decoded.frames,
             rx_ns: 0,
+            semantic_errors: decoded.semantic_errors,
         })
     }
 
@@ -85,9 +103,24 @@ impl BenchTransport for UdpTransport {
                 received.map(|received| ReceivedFrames {
                     frames: received.frames,
                     rx_ns: received.rx_ns,
+                    semantic_errors: received.semantic_errors,
                 })
             })
             .map_err(|error| error.to_string())
+    }
+
+    fn send_frames_routed<'a>(&self, frames: &[Frame<'a>], out: &mut [u8]) -> Result<usize, String> {
+        UdpTransport::send_frames_routed(self, frames, out).map_err(|error| error.to_string())
+    }
+
+    fn set_feedback_unicast(&self, enabled: bool) -> Result<(), String> {
+        UdpTransport::set_feedback_unicast(self, enabled);
+        Ok(())
+    }
+
+    fn set_local_participant(&self, participant: u16) -> Result<(), String> {
+        UdpTransport::set_local_participant(self, participant);
+        Ok(())
     }
 
     fn set_read_timeout(&self, timeout: Option<Duration>) -> Result<(), String> {

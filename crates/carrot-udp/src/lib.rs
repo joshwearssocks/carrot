@@ -7,8 +7,11 @@ use carrot_core::codec::{decode_datagram_into, encode_datagram_into, encode_fram
 use carrot_core::frame::Frame;
 use carrot_core::transport::{ReceivedDatagram, SourceIdentity, Transport, TransportError};
 use socket2::{Domain, Protocol, Socket, Type};
+use std::collections::BTreeMap;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug)]
@@ -101,6 +104,12 @@ pub struct Received<'frames, 'payload> {
     pub source: SocketAddr,
     pub wire_len: usize,
     pub rx_ns: u64,
+    /// R8.2: batch entries discarded as semantic core-frame failures while the
+    /// envelope stayed valid. The application reports one core error event
+    /// each; the remaining entries of the datagram are intact.
+    pub semantic_errors: usize,
+    /// The datagram arrived from this host's own interface address.
+    pub loopback: bool,
 }
 
 fn unix_time_ns() -> u64 {
@@ -126,6 +135,11 @@ pub struct UdpTransport {
     max_payload: usize,
     batch_enabled: bool,
     interface: Ipv4Addr,
+    feedback_unicast: AtomicBool,
+    participant_hint: AtomicU16,
+    /// Passive unicast feedback address map: the address a data frame was
+    /// observed arriving from is the feedback destination for that sender.
+    feedback_map: Mutex<BTreeMap<u16, SocketAddr>>,
 }
 
 impl UdpTransport {
@@ -154,11 +168,12 @@ impl UdpTransport {
         };
         let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
         socket.set_reuse_address(true)?;
-        // Multicast benchmarks can be bursty. Request a large kernel buffer;
-        // the OS may cap this to its configured rmem_max/wmem_max.
+        socket.bind(&SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port).into())?;
+        // Multicast benchmarks can be bursty. Request a large kernel buffer
+        // after bind so the request is applied to the attached socket; the OS
+        // may cap it to its configured rmem_max/wmem_max.
         socket.set_recv_buffer_size(4 * 1024 * 1024)?;
         socket.set_send_buffer_size(4 * 1024 * 1024)?;
-        socket.bind(&SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port).into())?;
         socket.set_multicast_if_v4(&interface)?;
         let socket: UdpSocket = socket.into();
         let port = if port == 0 {
@@ -177,11 +192,83 @@ impl UdpTransport {
             max_payload,
             batch_enabled,
             interface,
+            feedback_unicast: AtomicBool::new(false),
+            participant_hint: AtomicU16::new(u16::MAX),
+            feedback_map: Mutex::new(BTreeMap::new()),
         })
     }
 
     pub fn interface(&self) -> Ipv4Addr {
         self.interface
+    }
+
+    /// Announce this node's participant ID so its own looped-back frames do
+    /// not pollute the passive feedback address map.
+    pub fn set_local_participant(&self, participant: u16) {
+        self.participant_hint.store(participant, Ordering::Relaxed);
+    }
+
+    fn is_loopback(&self, address: std::net::IpAddr) -> bool {
+        match address {
+            std::net::IpAddr::V4(v4) => v4 == self.interface || v4.is_loopback(),
+            std::net::IpAddr::V6(_) => false,
+        }
+    }
+
+    /// Unicast feedback mode (transport `FEEDBACK_MODE`): ACK frames are sent
+    /// directly to the address their origin was observed sending from, while
+    /// data and discovery frames stay on the multicast group.
+    pub fn set_feedback_unicast(&self, enabled: bool) {
+        self.feedback_unicast.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn feedback_unicast(&self) -> bool {
+        self.feedback_unicast.load(Ordering::Relaxed)
+    }
+
+    /// Send frames with feedback routing: when unicast feedback is enabled,
+    /// ACK frames whose origin is in the passive address map go directly to
+    /// that address; everything else (and any unmapped origin) uses the
+    /// multicast group. Returns the number of datagrams sent.
+    pub fn send_frames_routed<'a>(
+        &self,
+        frames: &[Frame<'a>],
+        out: &mut [u8],
+    ) -> Result<usize, UdpError> {
+        if !self.feedback_unicast() {
+            return self.send_frames(frames, out);
+        }
+        let mut group_batch: Vec<Frame<'a>> = Vec::with_capacity(frames.len());
+        let mut packets = 0usize;
+        let mut feedback: Vec<(SocketAddr, Vec<Frame<'a>>)> = Vec::new();
+        for frame in frames {
+            let destination = match frame {
+                Frame::Ack(ack) => self
+                    .feedback_map
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(&ack.origin)
+                    .copied(),
+                _ => None,
+            };
+            match destination {
+                Some(destination) => match feedback.iter_mut().find(|(addr, _)| *addr == destination) {
+                    Some((_, batch)) => batch.push(*frame),
+                    None => feedback.push((destination, vec![*frame])),
+                },
+                None => group_batch.push(*frame),
+            }
+        }
+        if !group_batch.is_empty() {
+            packets += self.send_frames(&group_batch, out)?;
+        }
+        for (destination, batch) in feedback {
+            let written = encode_datagram_into(&batch, self.batch_enabled, self.max_payload, out)
+                .map_err(UdpError::Codec)?;
+            self.socket.send_to(&out[..written], destination)?;
+            packets += 1;
+        }
+        Ok(packets)
     }
 
     pub fn set_multicast_loop(&self, enabled: bool) -> Result<(), UdpError> {
@@ -209,7 +296,7 @@ impl UdpTransport {
         &self,
         wire: &'a mut [u8],
     ) -> Result<Option<ReceivedDatagram<'a>>, UdpError> {
-        let (length, _source) = match self.socket.recv_from(wire) {
+        let (length, source) = match self.socket.recv_from(wire) {
             Ok(received) => received,
             Err(error)
                 if error.kind() == io::ErrorKind::WouldBlock
@@ -224,7 +311,7 @@ impl UdpTransport {
             rx_ns: unix_time_ns(),
             source: SourceIdentity {
                 participant_id: None,
-                loopback: false,
+                loopback: self.is_loopback(source.ip()),
             },
         }))
     }
@@ -297,11 +384,26 @@ impl UdpTransport {
             self.max_payload,
             frames_out,
         )?;
+        let loopback = self.is_loopback(source.ip());
+        if !loopback {
+            // Passive address map (unicast feedback): remember where each
+            // participant's data frames arrive from.
+            let mut map = self.feedback_map.lock().unwrap_or_else(|e| e.into_inner());
+            for frame in decoded.frames {
+                if let Frame::Data(data) = frame {
+                    if data.sender != self.participant_hint.load(Ordering::Relaxed) {
+                        map.insert(data.sender, source);
+                    }
+                }
+            }
+        }
         Ok(Some(Received {
             frames: decoded.frames,
             source,
             wire_len: length,
             rx_ns,
+            semantic_errors: decoded.semantic_errors,
+            loopback,
         }))
     }
 }
