@@ -15,7 +15,7 @@ Carrot is a lightweight, transport-independent communication protocol for logica
 
 | Transport | Status | Implementation |
 | --- | --- | --- |
-| Linux IPv4 UDP multicast | Implemented | `crates/carrot-udp`; unbatched and batched datagrams, MTU-aware batching, interface selection, and configurable multicast loopback |
+| Linux IPv4 UDP multicast | Implemented | `crates/carrot-udp`; unbatched and batched datagrams, MTU-aware batching, interface selection, configurable multicast loopback, group or unicast feedback addressing, and post-bind socket buffers with requested-versus-effective reporting |
 
 The core transport API supports custom borrowed-buffer, scatter-gather, and DMA designs, but no custom transport is implemented yet. CAN-FD is reserved for future work; no other transport is currently implemented.
 
