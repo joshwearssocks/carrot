@@ -12,7 +12,7 @@ use carrot_core::frame::{DiscoveryFrame, Frame};
 use carrot_udp::{max_udp_payload_for_mtu, UdpTransport};
 use clap::{Parser, ValueEnum};
 use std::collections::HashSet;
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 // A maximum 32,767-frame gap needs 129 NACK events. Leave room for those
@@ -49,6 +49,8 @@ enum TransportKind {
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum FeedbackArg {
+    /// Unicast feedback when the reliable preset is active, group otherwise.
+    Auto,
     Group,
     Unicast,
 }
@@ -92,9 +94,9 @@ struct Cli {
     #[arg(
         long,
         value_enum,
-        default_value_t = FeedbackArg::Group,
+        default_value_t = FeedbackArg::Auto,
         help_heading = "Transport",
-        help = "Feedback (ACK/NACK) addressing: multicast group or unicast to observed sources"
+        help = "Feedback (ACK/NACK) addressing; auto means unicast under --reliable, group otherwise"
     )]
     feedback: FeedbackArg,
     #[arg(long, help_heading = "Transport")]
@@ -265,6 +267,8 @@ struct ReceiverState {
     setup: TestSetup,
     current_sender: u16,
     participant_id: u16,
+    /// Feedback addressing policy follows the START's reliable preset.
+    auto_feedback: bool,
     pending_echoes: Vec<(u64, u64, Vec<u8>)>,
     broadcast_next_sequence: u64,
     broadcast_next_send: Option<Instant>,
@@ -287,6 +291,7 @@ impl ReceiverState {
             setup: TestSetup::default(),
             current_sender: 0,
             participant_id: 1,
+            auto_feedback: false,
             pending_echoes: Vec::new(),
             broadcast_next_sequence: 0,
             broadcast_next_send: None,
@@ -1021,12 +1026,30 @@ fn flush_core(
     out: &mut [u8],
     metrics: &mut Metrics,
 ) -> Result<(), String> {
+    flush_core_destination(core, transport, out, metrics, None)
+}
+
+/// `destination` overrides group addressing for the queued batch (unicast
+/// control teardown, e.g. STATS to the client when feedback runs unicast).
+fn flush_core_destination(
+    core: &mut BenchCore<'_>,
+    transport: &dyn BenchTransport,
+    out: &mut [u8],
+    metrics: &mut Metrics,
+    destination: Option<SocketAddr>,
+) -> Result<(), String> {
     let mut frames = [Frame::default(); 64];
     let status = core.flush(&mut frames).map_err(|error| error.to_string())?;
     if status.sent > 0 {
         let mut attempts = 0;
         loop {
-            match transport.send_frames(&frames[..status.sent], out) {
+            let result = match destination {
+                Some(destination) => {
+                    transport.send_frames_to(&frames[..status.sent], destination, out)
+                }
+                None => transport.send_frames(&frames[..status.sent], out),
+            };
+            match result {
                 Ok(_) => break,
                 Err(error) if error.contains("WouldBlock") => {
                     attempts += 1;
@@ -1077,15 +1100,21 @@ fn send_control<'a>(
     wire_arena: &mut PayloadPool,
     origin_ns: u64,
     message: &BenchMessage<'_>,
+    unicast_to: Option<u16>,
 ) -> Result<(), String> {
     if matches!(message.message_type, MessageType::Stop | MessageType::Stats) {
         core.flush_hybrid_acks()
             .map_err(|error| error.to_string())?;
     }
+    // Unicast control teardown (spec: STATS additionally uses unicast
+    // addressing when the transport uses unicast feedback).
+    let destination = unicast_to
+        .filter(|_| transport.feedback_unicast())
+        .and_then(|participant| transport.feedback_address(participant));
     queue_message_with_backpressure(
         endpoint, core, transport, arena, out, frames, wire_arena, origin_ns, message, None,
     )?;
-    flush_core(core, transport, out, endpoint.metrics())
+    flush_core_destination(core, transport, out, endpoint.metrics(), destination)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1793,7 +1822,9 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
     transport
         .set_multicast_loop(cli.loopback)
         .map_err(|error| error.to_string())?;
-    if matches!(cli.feedback, FeedbackArg::Unicast) {
+    if matches!(cli.feedback, FeedbackArg::Unicast)
+        || (matches!(cli.feedback, FeedbackArg::Auto) && cli.reliable)
+    {
         transport.set_feedback_unicast(true);
     }
     if cli.wire_arena_mb == 0 {
@@ -1865,6 +1896,7 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
             &mut wire_arena,
             unix_ns(),
             &start_message,
+            None,
         )?;
         if attempt + 1 < cli.start_retries.max(1) {
             std::thread::sleep(Duration::from_millis(cli.start_retry_ms));
@@ -1975,6 +2007,7 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
             &mut wire_arena,
             unix_ns(),
             &stop_message,
+            None,
         )?;
         if attempt + 1 < cli.stop_retries.max(1) {
             std::thread::sleep(Duration::from_millis(cli.stop_retry_ms));
@@ -2163,6 +2196,7 @@ fn finalize_duration<'a>(
     discard_until: &mut Option<Instant>,
 ) -> Result<(), String> {
     let stats = stats_message(state, arena)?;
+    let stats_target = state.current_sender;
     for attempt in 0..cli.stats_retries.max(1) {
         send_control(
             &mut Endpoint::Server(state),
@@ -2174,6 +2208,7 @@ fn finalize_duration<'a>(
             wire_arena,
             unix_ns(),
             &stats,
+            Some(stats_target),
         )?;
         if attempt + 1 < cli.stats_retries.max(1) {
             std::thread::sleep(Duration::from_millis(50));
@@ -2221,7 +2256,9 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
     transport
         .set_multicast_loop(cli.loopback)
         .map_err(|error| error.to_string())?;
-    if matches!(cli.feedback, FeedbackArg::Unicast) {
+    if matches!(cli.feedback, FeedbackArg::Unicast)
+        || (matches!(cli.feedback, FeedbackArg::Auto) && cli.reliable)
+    {
         transport.set_feedback_unicast(true);
     }
     if cli.wire_arena_mb == 0 {
@@ -2246,6 +2283,7 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
     let clock_sync = cli.clock_sync && !cli.no_sync;
     let mut discard_out = vec![0u8; max_payload];
     let mut state = ReceiverState::new(clock_sync);
+    state.auto_feedback = matches!(cli.feedback, FeedbackArg::Auto);
     state.metrics.verify_pattern = cli.verify_pattern;
     state.participant_id = participant_id;
     state.suppress_self_discovery = cli.loopback;
@@ -2340,6 +2378,9 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
                         let config = config_from_setup(&state.setup, participant_id, max_payload)?;
                         core.update_config(config)
                             .map_err(|error| error.to_string())?;
+                        if state.auto_feedback {
+                            transport.set_feedback_unicast(state.setup.reliable);
+                        }
                         state.setup_dirty = false;
                     }
                 }
@@ -2379,6 +2420,7 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
                             &mut wire_arena,
                             unix_ns(),
                             &stats,
+                            None,
                         )?;
                         if attempt + 1 < cli.stats_retries.max(1) {
                             std::thread::sleep(Duration::from_millis(50));

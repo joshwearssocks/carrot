@@ -7,6 +7,7 @@
 use carrot_core::frame::Frame;
 use carrot_core::transport::ReceivedDatagram;
 use carrot_udp::UdpTransport;
+use std::net::SocketAddr;
 use std::time::Duration;
 
 pub struct ReceivedFrames<'frames, 'payload> {
@@ -51,6 +52,27 @@ pub trait BenchTransport {
 
     fn set_feedback_unicast(&self, _enabled: bool) -> Result<(), String> {
         Ok(())
+    }
+
+    fn feedback_unicast(&self) -> bool {
+        false
+    }
+
+    /// Address observed for a participant's data frames (unicast control
+    /// teardown). Default transports have no address map.
+    fn feedback_address(&self, _participant: u16) -> Option<SocketAddr> {
+        None
+    }
+
+    /// Send a batch directly to one address; default falls back to the
+    /// group send.
+    fn send_frames_to<'a>(
+        &self,
+        frames: &[Frame<'a>],
+        _destination: SocketAddr,
+        out: &mut [u8],
+    ) -> Result<usize, String> {
+        self.send_frames(frames, out)
     }
 
     fn set_local_participant(&self, _participant: u16) -> Result<(), String> {
@@ -124,6 +146,23 @@ impl BenchTransport for UdpTransport {
     fn set_feedback_unicast(&self, enabled: bool) -> Result<(), String> {
         UdpTransport::set_feedback_unicast(self, enabled);
         Ok(())
+    }
+
+    fn feedback_unicast(&self) -> bool {
+        UdpTransport::feedback_unicast(self)
+    }
+
+    fn feedback_address(&self, participant: u16) -> Option<SocketAddr> {
+        UdpTransport::feedback_address(self, participant)
+    }
+
+    fn send_frames_to<'a>(
+        &self,
+        frames: &[Frame<'a>],
+        destination: SocketAddr,
+        out: &mut [u8],
+    ) -> Result<usize, String> {
+        UdpTransport::send_frames_to(self, frames, destination, out).map_err(|e| e.to_string())
     }
 
     fn set_local_participant(&self, participant: u16) -> Result<(), String> {

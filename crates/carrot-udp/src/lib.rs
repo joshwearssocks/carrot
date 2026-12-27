@@ -276,6 +276,29 @@ impl UdpTransport {
         self.feedback_unicast.load(Ordering::Relaxed)
     }
 
+    /// Address observed for a participant's data frames, if any.
+    pub fn feedback_address(&self, participant: u16) -> Option<SocketAddr> {
+        self.feedback_map
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&participant)
+            .copied()
+    }
+
+    /// Send a batch of frames directly to one address (unicast control
+    /// teardown, e.g. STATS to the client).
+    pub fn send_frames_to<'a>(
+        &self,
+        frames: &[Frame<'a>],
+        destination: SocketAddr,
+        out: &mut [u8],
+    ) -> Result<usize, UdpError> {
+        let written = encode_datagram_into(frames, self.batch_enabled, self.max_payload, out)
+            .map_err(UdpError::Codec)?;
+        self.socket.send_to(&out[..written], destination)?;
+        Ok(1)
+    }
+
     /// Send frames with feedback routing: when unicast feedback is enabled,
     /// ACK frames whose origin is in the passive address map go directly to
     /// that address; everything else (and any unmapped origin) uses the
