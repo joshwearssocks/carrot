@@ -107,7 +107,9 @@ impl BenchTransport for UdpTransport {
             self.max_payload(),
             frames_out,
         )
-        .map_err(|error| format!("{error:?}"))?;
+        .map_err(|error| {
+            carrot_udp::classify_decode_error(&error, bytes, self.batch_enabled()).to_string()
+        })?;
         Ok(ReceivedFrames {
             frames: decoded.frames,
             rx_ns: 0,

@@ -22,12 +22,35 @@ pub enum UdpError {
     EmptyBatch,
     NoMulticastInterface,
     WouldBlock,
+    /// A datagram failed decoding and its leading bytes show the batch
+    /// envelope magic where the configured `BATCH_MODE` expected a plain
+    /// Carrot frame (or vice versa). Spec-permitted named diagnostic only;
+    /// interpretation is never changed by this inspection.
+    BatchModeMismatch,
 }
 
 impl std::fmt::Display for UdpError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "{self:?}")
     }
+}
+
+/// Classify a datagram decode failure: if the leading bytes carry the batch
+/// magic (`CR`) while the receiver is configured unbatched, or a valid
+/// Carrot frame kind appears while it is configured batched, name the
+/// `BATCH_MODE` mismatch. The batch magic does not provide auto-detection.
+pub fn classify_decode_error(error: &CodecError, bytes: &[u8], batched: bool) -> UdpError {
+    let starts_with_batch_magic =
+        bytes.len() >= 2 && bytes[0] == b'C' && bytes[1] == b'R';
+    let looks_like_carrot_frame =
+        bytes.first().is_some_and(|byte| (0..=2).contains(&(byte & 0x03)));
+    if batched && !starts_with_batch_magic && looks_like_carrot_frame {
+        return UdpError::BatchModeMismatch;
+    }
+    if !batched && starts_with_batch_magic {
+        return UdpError::BatchModeMismatch;
+    }
+    UdpError::Codec(*error)
 }
 
 impl From<io::Error> for UdpError {
@@ -453,12 +476,8 @@ impl UdpTransport {
             Err(error) => return Err(UdpError::Io(error)),
         };
         let rx_ns = unix_time_ns();
-        let decoded = decode_datagram_into(
-            &wire_out[..length],
-            self.batch_enabled,
-            self.max_payload,
-            frames_out,
-        )?;
+        let decoded = decode_datagram_into(&wire_out[..length], self.batch_enabled, self.max_payload, frames_out)
+            .map_err(|error| classify_decode_error(&error, &wire_out[..length], self.batch_enabled))?;
         let loopback = self.is_loopback(source.ip());
         if !loopback {
             // Passive address map (unicast feedback): remember where each

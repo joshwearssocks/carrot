@@ -801,6 +801,25 @@ fn drain_sender_events(
     Ok(())
 }
 
+/// A datagram decode failure before any valid datagram, or any
+/// `BATCH_MODE` mismatch, is an explicit configuration error: exit with a
+/// hint. Other decode failures mid-stream are logged and skipped, never
+/// fatal (spec conformance item).
+static FIRST_DATAGRAM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+fn note_decode_error(error: String) -> Option<String> {
+    let was_first = FIRST_DATAGRAM.fetch_and(false, std::sync::atomic::Ordering::Relaxed);
+    if was_first || error.contains("BatchModeMismatch") {
+        Some(format!(
+            "datagram decode failed{maybe_first}; hint: both endpoints must use the same --no-batch flag ({error})",
+            maybe_first = if was_first { " before any valid datagram" } else { " with a batch-mode mismatch" }
+        ))
+    } else {
+        eprintln!("carrot: skipping undecodable datagram: {error}");
+        None
+    }
+}
+
 fn receive_persistent<'frames, 'payload>(
     core: &BenchCore<'_>,
     transport: &dyn BenchTransport,
@@ -825,6 +844,7 @@ fn receive_persistent<'frames, 'payload>(
     let wire_len = datagram.bytes.len();
     wire[..wire_len].copy_from_slice(datagram.bytes);
     let mut received = transport.decode_datagram(&wire[..wire_len], frames_out)?;
+    FIRST_DATAGRAM.store(false, std::sync::atomic::Ordering::Relaxed);
     received.rx_ns = rx_ns;
     Ok(Some(received))
 }
@@ -859,7 +879,14 @@ fn poll_sender<'a>(
     wire_arena: &mut PayloadPool,
 ) -> Result<(), String> {
     for _ in 0..256 {
-        let Some(received) = receive_persistent(core, transport, out, wire_arena, frames)? else {
+        let received = match receive_persistent(core, transport, out, wire_arena, frames) {
+            Ok(received) => received,
+            Err(error) => match note_decode_error(error) {
+                Some(fatal) => return Err(fatal),
+                None => None,
+            },
+        };
+        let Some(received) = received else {
             break;
         };
         let rx_ns = received.rx_ns;
@@ -1164,7 +1191,14 @@ fn poll_receiver<'a>(
     wire_arena: &mut PayloadPool,
     state: &mut ReceiverState,
 ) -> Result<bool, String> {
-    let Some(received) = receive_persistent(core, transport, out, wire_arena, frames)? else {
+    let received = match receive_persistent(core, transport, out, wire_arena, frames) {
+        Ok(received) => received,
+        Err(error) => match note_decode_error(error) {
+            Some(fatal) => return Err(fatal),
+            None => None,
+        },
+    };
+    let Some(received) = received else {
         return Ok(false);
     };
     let rx_ns = received.rx_ns;
@@ -2345,13 +2379,19 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
                     rx_ns,
                 )?)
             } else {
-                receive_persistent(
+                match receive_persistent(
                     &core,
                     &transport,
                     &mut out[..],
                     &mut wire_arena,
                     &mut frames,
-                )?
+                ) {
+                    Ok(received) => received,
+                    Err(error) => match note_decode_error(error) {
+                        Some(fatal) => return Err(fatal),
+                        None => None,
+                    },
+                }
             };
             if received.is_none() {
                 break;
