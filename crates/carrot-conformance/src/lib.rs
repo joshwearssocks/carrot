@@ -94,7 +94,6 @@ pub struct TraceFrame {
     pub conflict: Option<bool>,
     pub announce_request: Option<bool>,
     pub id_request: Option<bool>,
-    pub time_announce: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -176,7 +175,6 @@ pub fn frame_to_core(frame: &TraceFrame) -> Result<Frame<'_>, ConformanceError> 
             conflict: required(frame.conflict, "conflict")?,
             announce_request: required(frame.announce_request, "announceRequest")?,
             id_request: required(frame.id_request, "idRequest")?,
-            time_announce: required(frame.time_announce, "timeAnnounce")?,
             retry_ordinal: required(frame.retry_ordinal, "retryOrdinal")?,
             origin_ns: timestamp(frame.origin_ns.as_ref(), "originNs")?,
         })),

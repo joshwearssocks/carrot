@@ -227,7 +227,7 @@
   {
     "type": "Announce",
     "details": {
-      "log": "CoreNode(3) announced event eDiscoverySent with payload \u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E.",
+      "log": "CoreNode(3) announced event eDiscoverySent with payload \u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, \u003E.",
       "id": "CoreNode(3)",
       "event": "eDiscoverySent",
       "payload": {
@@ -255,8 +255,7 @@
         "established": true,
         "conflict": false,
         "announceRequest": false,
-        "idRequest": false,
-        "timeAnnounce": false
+        "idRequest": false
       },
       "clock": {
         "CoreNode(3)": 4
@@ -337,7 +336,7 @@
   {
     "type": "SendEvent",
     "details": {
-      "log": "\u0027CoreNode(3)\u0027 in state \u0027Init\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "log": "\u0027CoreNode(3)\u0027 in state \u0027Init\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
       "event": "eSendFrames",
       "state": "Init",
       "payload": {
@@ -367,8 +366,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "destination": "null",
@@ -425,7 +423,7 @@
   {
     "type": "DequeueEvent",
     "details": {
-      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 in state \u0027Ready\u0027.",
       "id": "UdpTransport(2)",
       "event": "eSendFrames",
       "state": "Ready",
@@ -456,8 +454,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "destination": "null",
@@ -473,7 +470,7 @@
   {
     "type": "Announce",
     "details": {
-      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:2, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, \u003E), batched:True, mtu:256, \u003E.",
       "id": "UdpTransport(2)",
       "event": "eDatagramSent",
       "payload": {
@@ -503,8 +500,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "batched": true,
@@ -555,7 +551,7 @@
   {
     "type": "SendEvent",
     "details": {
-      "log": "\u0027CoreNode(3)\u0027 in state \u0027Ready\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "log": "\u0027CoreNode(3)\u0027 in state \u0027Ready\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
       "event": "eSendFrames",
       "state": "Ready",
       "payload": {
@@ -590,8 +586,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "destination": "null",
@@ -624,7 +619,7 @@
   {
     "type": "DequeueEvent",
     "details": {
-      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 in state \u0027Ready\u0027.",
       "id": "UdpTransport(2)",
       "event": "eSendFrames",
       "state": "Ready",
@@ -660,8 +655,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "destination": "null",
@@ -678,7 +672,7 @@
   {
     "type": "Announce",
     "details": {
-      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, \u003E), batched:True, mtu:256, \u003E.",
       "id": "UdpTransport(2)",
       "event": "eDatagramSent",
       "payload": {
@@ -713,8 +707,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "batched": true,
@@ -730,7 +723,7 @@
   {
     "type": "SendEvent",
     "details": {
-      "log": "\u0027CoreNode(3)\u0027 in state \u0027Ready\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:True, retryOrdinal:1, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "log": "\u0027CoreNode(3)\u0027 in state \u0027Ready\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:True, retryOrdinal:1, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
       "event": "eSendFrames",
       "state": "Ready",
       "payload": {
@@ -765,8 +758,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "destination": "null",
@@ -785,7 +777,7 @@
   {
     "type": "DequeueEvent",
     "details": {
-      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:True, retryOrdinal:1, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:True, retryOrdinal:1, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, \u003E), destination:null, broadcast:True, sender:1, \u003E)\u0027 in state \u0027Ready\u0027.",
       "id": "UdpTransport(2)",
       "event": "eSendFrames",
       "state": "Ready",
@@ -821,8 +813,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "destination": "null",
@@ -839,7 +830,7 @@
   {
     "type": "Announce",
     "details": {
-      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:True, retryOrdinal:1, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:0, sender:1, sequence:0, chunk:0, more:False, retry:True, retryOrdinal:1, rollover:False, timeMisalign:True, payload:(10, 11, 12, 13), crc:34906, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:False, conflict:False, announceRequest:False, idRequest:False, \u003E), batched:True, mtu:256, \u003E.",
       "id": "UdpTransport(2)",
       "event": "eDatagramSent",
       "payload": {
@@ -874,8 +865,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "batched": true,

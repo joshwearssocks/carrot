@@ -375,7 +375,7 @@
   {
     "type": "Announce",
     "details": {
-      "log": "CoreNode(3) announced event eDiscoverySent with payload \u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E.",
+      "log": "CoreNode(3) announced event eDiscoverySent with payload \u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, \u003E.",
       "id": "CoreNode(3)",
       "event": "eDiscoverySent",
       "payload": {
@@ -403,8 +403,7 @@
         "established": true,
         "conflict": false,
         "announceRequest": false,
-        "idRequest": false,
-        "timeAnnounce": false
+        "idRequest": false
       },
       "clock": {
         "CoreNode(3)": 4
@@ -414,7 +413,7 @@
   {
     "type": "MonitorProcessEvent",
     "details": {
-      "log": "CarrotSafety is processing event \u0027eDiscoverySent with payload (\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E)\u0027 in state \u0027Init\u0027.",
+      "log": "CarrotSafety is processing event \u0027eDiscoverySent with payload (\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, \u003E)\u0027 in state \u0027Init\u0027.",
       "event": "eDiscoverySent",
       "state": "Init",
       "payload": {
@@ -442,8 +441,7 @@
         "established": true,
         "conflict": false,
         "announceRequest": false,
-        "idRequest": false,
-        "timeAnnounce": false
+        "idRequest": false
       },
       "sender": "CoreNode(3)",
       "monitor": "CarrotSafety",
@@ -615,7 +613,7 @@
   {
     "type": "SendEvent",
     "details": {
-      "log": "\u0027CoreNode(3)\u0027 in state \u0027Init\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:2, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
+      "log": "\u0027CoreNode(3)\u0027 in state \u0027Init\u0027 sent event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, \u003E), destination:null, broadcast:True, sender:2, \u003E)\u0027 to \u0027UdpTransport(2)\u0027.",
       "event": "eSendFrames",
       "state": "Init",
       "payload": {
@@ -645,8 +643,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "destination": "null",
@@ -820,12 +817,12 @@
   {
     "type": "Announce",
     "details": {
-      "log": "CoreNode(3) announced event eFrameError with payload \u003Corigin:2, reason:12, \u003E.",
+      "log": "CoreNode(3) announced event eFrameError with payload \u003Corigin:1, reason:1, \u003E.",
       "id": "CoreNode(3)",
       "event": "eFrameError",
       "payload": {
-        "origin": 2,
-        "reason": 12
+        "origin": 1,
+        "reason": 1
       },
       "clock": {
         "CoreNode(3)": 12,
@@ -836,12 +833,12 @@
   {
     "type": "MonitorProcessEvent",
     "details": {
-      "log": "MalformedTraceFinish is processing event \u0027eFrameError with payload (\u003Corigin:2, reason:12, \u003E)\u0027 in state \u0027Init\u0027.",
+      "log": "MalformedTraceFinish is processing event \u0027eFrameError with payload (\u003Corigin:1, reason:1, \u003E)\u0027 in state \u0027Init\u0027.",
       "event": "eFrameError",
       "state": "Init",
       "payload": {
-        "origin": 2,
-        "reason": 12
+        "origin": 1,
+        "reason": 1
       },
       "sender": "CoreNode(3)",
       "monitor": "MalformedTraceFinish",
@@ -855,12 +852,12 @@
   {
     "type": "MonitorProcessEvent",
     "details": {
-      "log": "CarrotSafety is processing event \u0027eFrameError with payload (\u003Corigin:2, reason:12, \u003E)\u0027 in state \u0027Init\u0027.",
+      "log": "CarrotSafety is processing event \u0027eFrameError with payload (\u003Corigin:1, reason:1, \u003E)\u0027 in state \u0027Init\u0027.",
       "event": "eFrameError",
       "state": "Init",
       "payload": {
-        "origin": 2,
-        "reason": 12
+        "origin": 1,
+        "reason": 1
       },
       "sender": "CoreNode(3)",
       "monitor": "CarrotSafety",
@@ -872,9 +869,25 @@
     }
   },
   {
+    "type": "Announce",
+    "details": {
+      "log": "CoreNode(3) announced event eBadFrameSeen with payload \u003Corigin:1, sequence:0, \u003E.",
+      "id": "CoreNode(3)",
+      "event": "eBadFrameSeen",
+      "payload": {
+        "origin": 1,
+        "sequence": 0
+      },
+      "clock": {
+        "CoreNode(3)": 13,
+        "MalformedWireTest(1)": 4
+      }
+    }
+  },
+  {
     "type": "DequeueEvent",
     "details": {
-      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), destination:null, broadcast:True, sender:2, \u003E)\u0027 in state \u0027Ready\u0027.",
+      "log": "\u0027UdpTransport(2)\u0027 dequeued event \u0027eSendFrames with payload (\u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, \u003E), destination:null, broadcast:True, sender:2, \u003E)\u0027 in state \u0027Ready\u0027.",
       "id": "UdpTransport(2)",
       "event": "eSendFrames",
       "state": "Ready",
@@ -905,8 +918,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "destination": "null",
@@ -922,7 +934,7 @@
   {
     "type": "Announce",
     "details": {
-      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E.",
+      "log": "UdpTransport(2) announced event eDatagramSent with payload \u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, \u003E), batched:True, mtu:256, \u003E.",
       "id": "UdpTransport(2)",
       "event": "eDatagramSent",
       "payload": {
@@ -952,8 +964,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "batched": true,
@@ -968,7 +979,7 @@
   {
     "type": "MonitorProcessEvent",
     "details": {
-      "log": "CarrotSafety is processing event \u0027eDatagramSent with payload (\u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, timeAnnounce:False, \u003E), batched:True, mtu:256, \u003E)\u0027 in state \u0027Init\u0027.",
+      "log": "CarrotSafety is processing event \u0027eDatagramSent with payload (\u003Cframes:(\u003Ckind:2, sender:2, sequence:0, chunk:0, more:False, retry:False, retryOrdinal:0, rollover:False, timeMisalign:False, payload:(), crc:0, originNs:0, receiver:0, origin:0, ok:False, late:False, skipped:False, cumulative:False, hasTimestamp:False, missed:0, rxNs:0, established:True, conflict:False, announceRequest:False, idRequest:False, \u003E), batched:True, mtu:256, \u003E)\u0027 in state \u0027Init\u0027.",
       "event": "eDatagramSent",
       "state": "Init",
       "payload": {
@@ -998,8 +1009,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "batched": true,
@@ -1056,7 +1066,7 @@
         "mtu": 256
       },
       "clock": {
-        "CoreNode(3)": 13,
+        "CoreNode(3)": 14,
         "MalformedWireTest(1)": 5
       }
     }
@@ -1072,7 +1082,7 @@
         "reason": 12
       },
       "clock": {
-        "CoreNode(3)": 14,
+        "CoreNode(3)": 15,
         "MalformedWireTest(1)": 5
       }
     }
@@ -1091,7 +1101,7 @@
       "monitor": "MalformedTraceFinish",
       "clock": {
         "MalformedTraceFinish": 5,
-        "CoreNode(3)": 14,
+        "CoreNode(3)": 15,
         "MalformedWireTest(1)": 5
       }
     }
@@ -1110,7 +1120,7 @@
       "monitor": "CarrotSafety",
       "clock": {
         "CarrotSafety": 7,
-        "CoreNode(3)": 14,
+        "CoreNode(3)": 15,
         "MalformedWireTest(1)": 5,
         "UdpTransport(2)": 8
       }
@@ -1166,7 +1176,7 @@
         "mtu": 256
       },
       "clock": {
-        "CoreNode(3)": 15,
+        "CoreNode(3)": 16,
         "MalformedWireTest(1)": 6
       }
     }
@@ -1182,7 +1192,7 @@
         "reason": 12
       },
       "clock": {
-        "CoreNode(3)": 16,
+        "CoreNode(3)": 17,
         "MalformedWireTest(1)": 6
       }
     }
@@ -1201,7 +1211,7 @@
       "monitor": "MalformedTraceFinish",
       "clock": {
         "MalformedTraceFinish": 6,
-        "CoreNode(3)": 16,
+        "CoreNode(3)": 17,
         "MalformedWireTest(1)": 6
       }
     }
@@ -1220,7 +1230,7 @@
       "monitor": "CarrotSafety",
       "clock": {
         "CarrotSafety": 8,
-        "CoreNode(3)": 16,
+        "CoreNode(3)": 17,
         "MalformedWireTest(1)": 6,
         "UdpTransport(2)": 8
       }
@@ -1277,7 +1287,7 @@
         "mtu": 256
       },
       "clock": {
-        "CoreNode(3)": 17,
+        "CoreNode(3)": 18,
         "MalformedWireTest(1)": 7
       }
     }
@@ -1293,7 +1303,7 @@
         "reason": 12
       },
       "clock": {
-        "CoreNode(3)": 18,
+        "CoreNode(3)": 19,
         "MalformedWireTest(1)": 7
       }
     }
@@ -1312,7 +1322,7 @@
       "monitor": "MalformedTraceFinish",
       "clock": {
         "MalformedTraceFinish": 7,
-        "CoreNode(3)": 18,
+        "CoreNode(3)": 19,
         "MalformedWireTest(1)": 7
       }
     }
@@ -1331,7 +1341,7 @@
       "monitor": "CarrotSafety",
       "clock": {
         "CarrotSafety": 9,
-        "CoreNode(3)": 18,
+        "CoreNode(3)": 19,
         "MalformedWireTest(1)": 7,
         "UdpTransport(2)": 8
       }
@@ -1377,7 +1387,7 @@
         "mtu": 1
       },
       "clock": {
-        "CoreNode(3)": 19,
+        "CoreNode(3)": 20,
         "MalformedWireTest(1)": 8
       }
     }
@@ -1393,7 +1403,7 @@
         "reason": 12
       },
       "clock": {
-        "CoreNode(3)": 20,
+        "CoreNode(3)": 21,
         "MalformedWireTest(1)": 8
       }
     }
@@ -1412,7 +1422,7 @@
       "monitor": "MalformedTraceFinish",
       "clock": {
         "MalformedTraceFinish": 8,
-        "CoreNode(3)": 20,
+        "CoreNode(3)": 21,
         "MalformedWireTest(1)": 8
       }
     }

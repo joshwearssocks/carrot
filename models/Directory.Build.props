@@ -1,0 +1,9 @@
+<Project>
+  <!-- The dotnet SourceLink tasks cannot parse this repository's 'objectformat'
+       git extension; generated P checker projects do not need source control queries. -->
+  <PropertyGroup>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+    <DeterministicSourcePaths>false</DeterministicSourcePaths>
+  </PropertyGroup>
+</Project>

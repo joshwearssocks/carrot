@@ -59,8 +59,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "wireBytes": [
@@ -133,8 +132,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "wireBytes": [
@@ -190,8 +188,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "wireBytes": [
@@ -253,8 +250,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           },
           {
             "kind": "ACK",
@@ -281,8 +277,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ],
         "wireBytes": [

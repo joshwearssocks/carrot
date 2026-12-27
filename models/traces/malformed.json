@@ -193,8 +193,7 @@
         "established": true,
         "conflict": false,
         "announceRequest": false,
-        "idRequest": false,
-        "timeAnnounce": false
+        "idRequest": false
       }
     },
     {
@@ -323,8 +322,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }
@@ -342,9 +340,9 @@
       "step": 9,
       "event": "ERROR",
       "logicalTime": "9",
-      "sender": 2,
+      "sender": 1,
       "details": {
-        "reason": 12
+        "reason": 1
       }
     },
     {
@@ -380,8 +378,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }

@@ -161,8 +161,15 @@ impl Metrics {
         self.retry_exhausted = stats.retry_exhausted;
         self.track_retry_loss =
             !self.server_mode && (stats.retry_enabled || self.data_backpressure_dropped > 0);
+        // R1: reliable senders report the per-receiver worst-case unconfirmed
+        // count from the core; other modes use the unacknowledged total.
         self.tx_unconfirmed = if stats.strategy != ObservabilityStrategy::Rx {
-            Some(stats.unacknowledged as u64 + self.backpressure_dropped)
+            let core_unconfirmed = if stats.reliable {
+                stats.tx_unconfirmed
+            } else {
+                stats.unacknowledged as u64
+            };
+            Some(core_unconfirmed + self.backpressure_dropped)
         } else {
             None
         };
@@ -509,6 +516,7 @@ mod tests {
             retry_exhausted: 0,
             retry_evicted: 0,
             unacknowledged: 2,
+            tx_unconfirmed: 2,
         });
         let summary = metrics.summary(1.0);
         assert_eq!(summary.tx_unconfirmed, Some(2));
@@ -529,6 +537,7 @@ mod tests {
             retry_exhausted: 1,
             retry_evicted: 0,
             unacknowledged: 1,
+            tx_unconfirmed: 1,
         });
         let summary = metrics.summary(1.0);
         assert_eq!(summary.tx_unconfirmed, Some(3));

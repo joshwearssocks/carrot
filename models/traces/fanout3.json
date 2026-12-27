@@ -45,8 +45,7 @@
         "established": true,
         "conflict": false,
         "announceRequest": false,
-        "idRequest": false,
-        "timeAnnounce": false
+        "idRequest": false
       }
     },
     {
@@ -79,8 +78,7 @@
         "established": true,
         "conflict": false,
         "announceRequest": false,
-        "idRequest": false,
-        "timeAnnounce": false
+        "idRequest": false
       }
     },
     {
@@ -116,8 +114,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }
@@ -155,8 +152,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }
@@ -194,8 +190,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }
@@ -270,8 +265,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }
@@ -306,8 +300,7 @@
         "established": true,
         "conflict": false,
         "announceRequest": false,
-        "idRequest": false,
-        "timeAnnounce": false
+        "idRequest": false
       }
     },
     {
@@ -340,8 +333,7 @@
         "established": true,
         "conflict": false,
         "announceRequest": false,
-        "idRequest": false,
-        "timeAnnounce": false
+        "idRequest": false
       }
     },
     {
@@ -377,8 +369,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }
@@ -416,8 +407,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }
@@ -500,8 +490,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }
@@ -598,8 +587,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }
@@ -711,8 +699,7 @@
             "established": true,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }
@@ -863,8 +850,7 @@
             "established": false,
             "conflict": false,
             "announceRequest": false,
-            "idRequest": false,
-            "timeAnnounce": false
+            "idRequest": false
           }
         ]
       }

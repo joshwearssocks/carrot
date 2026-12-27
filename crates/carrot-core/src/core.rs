@@ -1516,7 +1516,7 @@ impl<
                 rx_ns: self.now_ns,
             };
             self.push_event(CoreEvent::Send(Frame::Ack(ack)))?;
-            sequence = sequence.wrapping_add(chunk as u16);
+            sequence = sequence.wrapping_add(chunk);
             remaining -= chunk;
         }
         self.receivers[slot].gap_reported_ns = Some(self.now_ns);
@@ -1832,9 +1832,9 @@ impl<
                 release[index] = true;
             }
         }
-        for index in 0..MAX_FRAMES {
-            if release[index] {
-                self.retry[index] = None;
+        for (entry, release) in self.retry.iter_mut().zip(release.iter()) {
+            if *release {
+                *entry = None;
                 self.frames_acked = self.frames_acked.saturating_add(1);
             }
         }

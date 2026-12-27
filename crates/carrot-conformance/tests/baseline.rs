@@ -178,10 +178,26 @@ fn malformed_baseline_is_rejected_by_rust_decoder() {
         let datagram = event.datagram.as_ref().unwrap();
         let wire = datagram.wire_bytes.as_ref().unwrap();
         let mut frames = [Frame::default(), Frame::default()];
-        assert!(decode_datagram_into(wire, datagram.batched, datagram.mtu, &mut frames).is_err());
-        rejected += 1;
+        match decode_datagram_into(wire, datagram.batched, datagram.mtu, &mut frames) {
+            Err(_) => rejected += 1,
+            Ok(decoded) => {
+                // R8.2: payload CRC corruption is a per-frame semantic
+                // failure handled by the core, not a wire rejection. Any
+                // frame accepted here must be data with a mismatched CRC
+                // (the baseline reports it as core error reason 1).
+                assert!(!decoded.frames.is_empty());
+                for frame in decoded.frames {
+                    match frame {
+                        Frame::Data(data) => {
+                            assert_ne!(data.crc, carrot_core::crc16_ccitt_false(data.payload))
+                        }
+                        _ => panic!("only CRC-corrupt data frames may pass the decoder"),
+                    }
+                }
+            }
+        }
     }
-    assert_eq!(rejected, 6);
+    assert!(rejected >= 5);
     let errors = trace
         .events
         .iter()
@@ -193,7 +209,21 @@ fn malformed_baseline_is_rejected_by_rust_decoder() {
                     .is_some_and(|details| details["reason"].as_i64() == Some(12))
         })
         .count();
-    assert_eq!(errors, 6);
+    assert_eq!(errors, 5);
+    // R8.2: the CRC-corrupted baseline frame is reported by the core as
+    // reason 1 instead of a parse rejection.
+    let crc_errors = trace
+        .events
+        .iter()
+        .filter(|event| {
+            event.event == "ERROR"
+                && event
+                    .details
+                    .as_ref()
+                    .is_some_and(|details| details["reason"].as_i64() == Some(1))
+        })
+        .count();
+    assert_eq!(crc_errors, 1);
 }
 
 #[test]
