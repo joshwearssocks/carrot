@@ -35,7 +35,11 @@ pub trait BenchTransport {
 
     /// Send frames with feedback routing (ACK frames unicast when the
     /// transport's unicast feedback mode is enabled). Default: group send.
-    fn send_frames_routed<'a>(&self, frames: &[Frame<'a>], out: &mut [u8]) -> Result<usize, String> {
+    fn send_frames_routed<'a>(
+        &self,
+        frames: &[Frame<'a>],
+        out: &mut [u8],
+    ) -> Result<usize, String> {
         self.send_frames(frames, out)
     }
 
@@ -109,7 +113,11 @@ impl BenchTransport for UdpTransport {
             .map_err(|error| error.to_string())
     }
 
-    fn send_frames_routed<'a>(&self, frames: &[Frame<'a>], out: &mut [u8]) -> Result<usize, String> {
+    fn send_frames_routed<'a>(
+        &self,
+        frames: &[Frame<'a>],
+        out: &mut [u8],
+    ) -> Result<usize, String> {
         UdpTransport::send_frames_routed(self, frames, out).map_err(|error| error.to_string())
     }
 

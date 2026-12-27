@@ -169,7 +169,14 @@ impl UdpTransport {
         batch_enabled: bool,
         interface: Option<Ipv4Addr>,
     ) -> Result<Self, UdpError> {
-        Self::bind_with_buffer(group, port, max_payload, batch_enabled, interface, 4 * 1024 * 1024)
+        Self::bind_with_buffer(
+            group,
+            port,
+            max_payload,
+            batch_enabled,
+            interface,
+            4 * 1024 * 1024,
+        )
     }
 
     /// `socket_buffer` is requested after `bind()`; the kernel cap
@@ -295,10 +302,12 @@ impl UdpTransport {
                 _ => None,
             };
             match destination {
-                Some(destination) => match feedback.iter_mut().find(|(addr, _)| *addr == destination) {
-                    Some((_, batch)) => batch.push(*frame),
-                    None => feedback.push((destination, vec![*frame])),
-                },
+                Some(destination) => {
+                    match feedback.iter_mut().find(|(addr, _)| *addr == destination) {
+                        Some((_, batch)) => batch.push(*frame),
+                        None => feedback.push((destination, vec![*frame])),
+                    }
+                }
                 None => group_batch.push(*frame),
             }
         }

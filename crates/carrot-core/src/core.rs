@@ -197,12 +197,8 @@ struct ReceiverState<
     hole_since_ns: Option<u64>,
 }
 
-impl<
-    'a,
-    const MAX_FRAMES: usize,
-    const REASSEMBLY_SIZE: usize,
-    const MAX_DELIVERED: usize,
-> ReceiverState<'a, MAX_FRAMES, REASSEMBLY_SIZE, MAX_DELIVERED>
+impl<'a, const MAX_FRAMES: usize, const REASSEMBLY_SIZE: usize, const MAX_DELIVERED: usize>
+    ReceiverState<'a, MAX_FRAMES, REASSEMBLY_SIZE, MAX_DELIVERED>
 {
     fn new() -> Self {
         Self {
@@ -758,9 +754,7 @@ impl<
                     {
                         due = true;
                     }
-                } else if !rx_only
-                    && now_ns.saturating_sub(entry.last_sent_ns) >= retry_period_ns
-                {
+                } else if !rx_only && now_ns.saturating_sub(entry.last_sent_ns) >= retry_period_ns {
                     due = true;
                 }
             }
@@ -972,7 +966,10 @@ impl<
         }
 
         // R5: sticky epoch bit classification.
-        let (epoch_known, epoch_bit) = (self.receivers[slot].epoch_known, self.receivers[slot].epoch_bit);
+        let (epoch_known, epoch_bit) = (
+            self.receivers[slot].epoch_known,
+            self.receivers[slot].epoch_bit,
+        );
         let mut force_backward = false;
         if epoch_known {
             if epoch_bit && !data.rollover {
@@ -1158,7 +1155,11 @@ impl<
         }
         // The hole clock follows expected: it stops when nothing is pending
         // and restarts when a new hole is in front of the window.
-        if self.receivers[slot].pending.iter().all(|entry| entry.is_none()) {
+        if self.receivers[slot]
+            .pending
+            .iter()
+            .all(|entry| entry.is_none())
+        {
             self.receivers[slot].hole_since_ns = None;
         } else {
             self.receivers[slot].hole_since_ns = Some(self.now_ns);
@@ -1208,8 +1209,7 @@ impl<
             if self.receivers[slot].assembly_active || !data.more {
                 Self::reset_assembly(&mut self.receivers[slot]);
                 self.push_event(CoreEvent::Error { origin, reason: 5 })?;
-            } else if data.payload.len() > self.config.reassembly_buffer_size.min(REASSEMBLY_SIZE)
-            {
+            } else if data.payload.len() > self.config.reassembly_buffer_size.min(REASSEMBLY_SIZE) {
                 Self::reset_assembly(&mut self.receivers[slot]);
                 self.push_event(CoreEvent::Error { origin, reason: 10 })?;
             } else {
@@ -1454,7 +1454,12 @@ impl<
 
     /// Declare a gap: emit the coalesced metric event once, then either report
     /// immediately (TX/hybrid) or schedule the report behind the RX holdoff.
-    fn declare_gap(&mut self, slot: usize, first_missing: u16, count: u16) -> Result<(), CoreError> {
+    fn declare_gap(
+        &mut self,
+        slot: usize,
+        first_missing: u16,
+        count: u16,
+    ) -> Result<(), CoreError> {
         let origin = self.receivers[slot].id.unwrap_or(0);
         self.push_event(CoreEvent::Gap {
             origin,
@@ -1491,7 +1496,9 @@ impl<
     }
 
     fn effective_nack_delay_us(&self) -> u32 {
-        let cap = (self.config.latency_deadline_us as u64 * self.config.nack_delay_deadline_percent as u64 / 100) as u32;
+        let cap = (self.config.latency_deadline_us as u64
+            * self.config.nack_delay_deadline_percent as u64
+            / 100) as u32;
         self.config.nack_report_delay_us.min(cap)
     }
 
@@ -1624,9 +1631,8 @@ impl<
     }
 
     fn tracked_slot_for(&self, receiver: u16) -> Option<usize> {
-        (0..MAX_TRACKED_RECEIVERS).find(|index| {
-            self.tracked[*index].occupied && self.tracked[*index].id == receiver
-        })
+        (0..MAX_TRACKED_RECEIVERS)
+            .find(|index| self.tracked[*index].occupied && self.tracked[*index].id == receiver)
     }
 
     /// Implicit join on first feedback. Returns `Err(TooManyReceivers)` after
@@ -1910,8 +1916,7 @@ impl<
                 if jitter == 0 {
                     self.send_discovery(false)?;
                 } else {
-                    self.announce_reply_due_ns =
-                        Some(self.now_ns.saturating_add(jitter * 1000));
+                    self.announce_reply_due_ns = Some(self.now_ns.saturating_add(jitter * 1000));
                 }
             }
             return Ok(());
@@ -2041,8 +2046,10 @@ impl<
     /// expiry the core announces `ID_ESTABLISHED`.
     pub fn request_discovery_id(&mut self) -> Result<(), CoreError> {
         self.discovery_state = DiscoveryState::Candidate;
-        self.discovery_window_due_ns =
-            Some(self.now_ns.saturating_add(self.config.discovery_window_us as u64 * 1000));
+        self.discovery_window_due_ns = Some(
+            self.now_ns
+                .saturating_add(self.config.discovery_window_us as u64 * 1000),
+        );
         self.send_discovery(true)
     }
 

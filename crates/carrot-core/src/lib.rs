@@ -18,8 +18,8 @@ pub use codec::{
 };
 pub use config::{Config, ConfigError, ObservabilityStrategy, StaleDataPolicy};
 pub use core::{
-    Core, CoreError, CoreEvent, DiscoveryInfo, DiscoveryState, FlushStatus,
-    ObservabilityStats, OwnedMessage, MAX_TRACKED_RECEIVERS,
+    Core, CoreError, CoreEvent, DiscoveryInfo, DiscoveryState, FlushStatus, ObservabilityStats,
+    OwnedMessage, MAX_TRACKED_RECEIVERS,
 };
 pub use crc::crc16_ccitt_false;
 pub use frame::{AckFrame, DataFrame, DiscoveryFrame, Frame, FrameKind, Message};

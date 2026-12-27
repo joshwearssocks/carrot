@@ -628,7 +628,12 @@ fn rx_nack_recovers_a_missing_frame_without_positive_acks() {
     receiver_config.stale_policy = StaleDataPolicy::All;
     let mut sender = TestCore::new(sender_config).unwrap();
     let mut receiver = TestCore::new(receiver_config).unwrap();
-    for payload in [b"a".as_slice(), b"b".as_slice(), b"c".as_slice(), b"d".as_slice()] {
+    for payload in [
+        b"a".as_slice(),
+        b"b".as_slice(),
+        b"c".as_slice(),
+        b"d".as_slice(),
+    ] {
         sender.queue_message(payload, 0).unwrap();
     }
     let mut output = [Frame::default(); 4];

@@ -880,3 +880,55 @@ fixed startup-identity semantics is sound (no false resets, no permanent black
 hole) before any Rust change.
 
 Next: step 2 — spec transcription per resolution, for human review.
+
+## 9. Spec transcription (2026-07-27)
+
+All ten resolutions (plus the R6 same-ID addendum) were transcribed into
+`specifications/carrot_core.md`, `specifications/udp_multicast_transport.md`,
+and `specifications/performance_benchmark_tool.md` in resolution-number order,
+with every clause tagged **[core]**, **[UDP profile]**, or **[bench app]**.
+TIME_ANNOUNCE was deleted from the wire spec; `poll(now)` became the single
+time contract; §7.4–7.6 now describe half-space duplicate recognition, the
+Queued→Sent retry clock, fast-retransmit pacing, and the reliable receiver
+tracking set; §9.5 became the deterministic arbiter rules. Review was waived
+for this autonomous run (user instruction); the P model
+(`models/`, 80/80 PEx scenarios) remains the executable normative reference.
+
+## 10. Rust implementation and integration verification (2026-07-27)
+
+`carrot-core` was rewritten against the P model: `poll(now)` (R2/R3/R9),
+sticky epoch bit + K=2 consecutive-run reset + half-space duplicate handling
+(R4/R5), per-receiver tracking table with coverage-mask release,
+`receiver_liveness` events and `tx_unconfirmed` (R1), discovery arbiter with
+presence events, strict response matrix, `change_id` and `RebindNeeded`
+(R6), TIME_ANNOUNCE removal (R7), per-entry batch isolation with CRC deferred
+to the core (R8), per-input-frame event reserve, `reset()` and error codes
+(R10). `carrot-udp` gained post-bind socket buffers with requested-versus-
+effective reporting, passive unicast feedback routing, semantic-error counts
+and loopback source marking; `carrot-bench` gained `--feedback group|unicast`
+and `--socket-buffer`.
+
+Conformance fixtures were regenerated from the P trace models (no
+TIME_ANNOUNCE; malformed baseline now expects reason-1 core reporting for
+CRC-corrupt batch entries). Full suites green: 36 carrot-core tests,
+5 conformance, 11+13 bench, clippy clean.
+
+Wired integration (ai/zen, 1 GbE):
+
+| scenario | result |
+|---|---|
+| read, TX reliable, group feedback, 20 000×512 B | 0 % loss, 32 retries recovered, `tx_unconfirmed=0` |
+| read, TX reliable, **unicast feedback** | 0 % loss, 1.0002 ACK/frame, `tx_unconfirmed=0` |
+| read, **hybrid** reliable, 20 000×512 B | 0 % loss, watermark-ACK release, `tx_unconfirmed=0` |
+| broadcast RX, 1024 B | 888 Mbps server-side, 0 % loss, 1706 NACK reports |
+| broadcast RX 128 B, client buffer-capped host | client loss = kernel `rmem_max` cap, confirmed by `UdpRcvbufErrors` and by the same host losing 0 % as server |
+| echo + dynamic discovery (no `--id`) | 300/300 echoes, RTT table, 0 % loss |
+| broadcast RX with **unicast NACKs** | 4215 loss reports received over unicast path |
+
+Environment finding: zen's `net.core.rmem_max=212992` caps the post-bind
+4 MiB request at 416 KiB (now visible via the startup requested-vs-effective
+report); high-packet-rate broadcast RX loss there is a host-capacity limit,
+not protocol behavior — the same host takes the identical stream at 0 % loss
+with an 8 MiB effective buffer. Reliable receiver-liveness events fire for
+discovery-announced peers with no data traffic; that is the R1 membership
+rule working as specified.

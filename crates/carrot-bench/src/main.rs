@@ -761,7 +761,9 @@ fn drain_sender_events(
                 eprintln!("carrot: reliable receiver {receiver} is silent; guarantee weakened until it returns or is dropped");
             }
             CoreEvent::RebindNeeded => {
-                eprintln!("carrot: participant ID conflict backoff expired; a new candidate ID is needed");
+                eprintln!(
+                    "carrot: participant ID conflict backoff expired; a new candidate ID is needed"
+                );
             }
             CoreEvent::Error { reason, .. } => {
                 metrics.core_errors += 1;
@@ -843,7 +845,8 @@ fn poll_sender<'a>(
         };
         let rx_ns = received.rx_ns;
         for _ in 0..received.semantic_errors {
-            core.note_frame_parse_error().map_err(|error| error.to_string())?;
+            core.note_frame_parse_error()
+                .map_err(|error| error.to_string())?;
         }
         for frame in received.frames.iter().copied() {
             if metrics.suppress_self_discovery
@@ -894,8 +897,7 @@ fn apply_flow_control<'a>(
         if core.retry_len() < core.config().retry_window {
             return Ok(true);
         }
-        core.poll(unix_ns())
-            .map_err(|error| error.to_string())?;
+        core.poll(unix_ns()).map_err(|error| error.to_string())?;
         let previous_retry_len = core.retry_len();
         flush_core(core, transport, out, endpoint.metrics())?;
         poll_endpoint(endpoint, core, transport, out, frames, wire_arena)?;
@@ -947,8 +949,7 @@ fn queue_message_with_backpressure<'a>(
             match encode_to_pool(pool, message) {
                 Ok(payload) => break payload,
                 Err(_) => {
-                    core.poll(unix_ns())
-                        .map_err(|error| error.to_string())?;
+                    core.poll(unix_ns()).map_err(|error| error.to_string())?;
                     pool.release_unused(core);
                     flush_core(core, transport, out, endpoint.metrics())?;
                     poll_endpoint(endpoint, core, transport, out, frames, wire_arena)?;
@@ -980,8 +981,7 @@ fn queue_message_with_backpressure<'a>(
                 poll_endpoint(endpoint, core, transport, out, frames, wire_arena)?;
             }
             Err(CoreError::RetryWindowFull) => {
-                core.poll(unix_ns())
-                    .map_err(|error| error.to_string())?;
+                core.poll(unix_ns()).map_err(|error| error.to_string())?;
                 flush_core(core, transport, out, endpoint.metrics())?;
                 let previous_retry_len = core.retry_len();
                 poll_endpoint(endpoint, core, transport, out, frames, wire_arena)?;
@@ -1126,7 +1126,8 @@ fn poll_receiver<'a>(
     };
     let rx_ns = received.rx_ns;
     for _ in 0..received.semantic_errors {
-        core.note_frame_parse_error().map_err(|error| error.to_string())?;
+        core.note_frame_parse_error()
+            .map_err(|error| error.to_string())?;
     }
     for frame in received.frames.iter().copied() {
         if state.suppress_self_discovery && suppress_loopback_frame(frame, state.participant_id) {
@@ -1162,8 +1163,7 @@ fn collect_acks<'a>(
         // Reliable teardown is also no-silent-loss: wait for ACK-driven
         // retransmission state to drain instead of reporting transient loss.
         while core.retry_len() > 0 {
-            core.poll(unix_ns())
-                .map_err(|error| error.to_string())?;
+            core.poll(unix_ns()).map_err(|error| error.to_string())?;
             drain_receiver_events(core, transport, out, state)?;
             if !poll_receiver(core, transport, out, frames, wire_arena, state)? {
                 std::thread::sleep(Duration::from_millis(1));
@@ -1235,7 +1235,9 @@ fn drain_receiver_events(
                 eprintln!("carrot: reliable receiver {receiver} is silent; guarantee weakened until it returns or is dropped");
             }
             CoreEvent::RebindNeeded => {
-                eprintln!("carrot: participant ID conflict backoff expired; a new candidate ID is needed");
+                eprintln!(
+                    "carrot: participant ID conflict backoff expired; a new candidate ID is needed"
+                );
             }
             CoreEvent::Error { reason, .. } => {
                 state.metrics.core_errors += 1;
@@ -1915,8 +1917,7 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
             flush_core(&mut core, &transport, &mut out, &mut metrics)?;
         }
         if sequence.is_multiple_of(32) || last_poll.elapsed() >= Duration::from_millis(1) {
-            core.poll(unix_ns())
-                .map_err(|error| error.to_string())?;
+            core.poll(unix_ns()).map_err(|error| error.to_string())?;
             poll_sender(
                 &mut core,
                 &transport,
@@ -1988,8 +1989,7 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
     }
     if core.config().reliable {
         while core.retry_len() > 0 {
-            core.poll(unix_ns())
-                .map_err(|error| error.to_string())?;
+            core.poll(unix_ns()).map_err(|error| error.to_string())?;
             poll_sender(
                 &mut core,
                 &transport,
@@ -2384,8 +2384,7 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
             }
         }
         if last_retry_poll.elapsed() >= Duration::from_millis(1) {
-            core.poll(unix_ns())
-                .map_err(|error| error.to_string())?;
+            core.poll(unix_ns()).map_err(|error| error.to_string())?;
             drain_receiver_events(&mut core, &transport, &mut out, &mut state)?;
             last_retry_poll = Instant::now();
         }
