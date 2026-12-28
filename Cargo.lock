@@ -78,6 +78,15 @@ name = "carrot-core"
 version = "0.2.0"
 
 [[package]]
+name = "carrot-sync"
+version = "0.2.0"
+dependencies = [
+ "carrot-core",
+ "carrot-udp",
+ "clap",
+]
+
+[[package]]
 name = "carrot-udp"
 version = "0.2.0"
 dependencies = [

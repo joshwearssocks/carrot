@@ -16,6 +16,7 @@ Carrot is a lightweight, transport-independent communication protocol for logica
 | Transport | Status | Implementation |
 | --- | --- | --- |
 | Linux IPv4 UDP multicast | Implemented | `crates/carrot-udp`; unbatched and batched datagrams, MTU-aware batching, interface selection, configurable multicast loopback, group or unicast feedback addressing, and post-bind socket buffers with requested-versus-effective reporting |
+| Linux IPv4 UDP unicast | Implemented | Same `crates/carrot-udp` library and wire format as the multicast profile; `Channel::Unicast { peer }` selects point-to-point operation with kernel source filtering, interchangeable everywhere except peer addressing |
 
 The core transport API supports custom borrowed-buffer, scatter-gather, and DMA designs, but no custom transport is implemented yet. CAN-FD is reserved for future work; no other transport is currently implemented.
 
@@ -29,16 +30,15 @@ The Cargo workspace contains:
 | `carrot-udp` | [UDP multicast transport](specifications/udp_multicast_transport.md) | `std` Linux UDP multicast transport |
 | `carrot-bench` | [Benchmark application](specifications/performance_benchmark_tool.md) | Benchmark client/server with read, echo, and broadcast modes, plus goodput, loss, latency, RTT, and retry metrics |
 | `carrot-conformance` | [Core protocol](specifications/carrot_core.md), [UDP multicast transport](specifications/udp_multicast_transport.md) | Language-neutral trace reader and Rust P-baseline conformance tests |
-
-File-transfer and chat application profiles and implementations remain future work.
+| `carrot-sync` | [File transfer tool](specifications/file_transfer_tool.md) | Reliable file transfer application: `FT_*` messages over reliable DATA chunks, `.part` + SHA-256 verification + rename, per-second progress, per-frame transient-error tolerance |
 
 ## Specifications
 
 - [Core protocol](specifications/carrot_core.md)
 - [Ethernet/UDP multicast transport](specifications/udp_multicast_transport.md)
 - [Performance benchmarking application](specifications/performance_benchmark_tool.md)
-- [UDP unicast transport profile](specifications/udp_unicast_transport.md) (reviewed; implementation pending)
-- [File transfer tool `carrot-sync`](specifications/file_transfer_tool.md) (reviewed; implementation pending)
+- [UDP unicast transport profile](specifications/udp_unicast_transport.md) (implemented in `crates/carrot-udp`)
+- [File transfer tool `carrot-sync`](specifications/file_transfer_tool.md) (implemented in `crates/carrot-sync`)
 
 ## Open work
 

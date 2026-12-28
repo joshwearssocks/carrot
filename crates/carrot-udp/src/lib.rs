@@ -40,10 +40,10 @@ impl std::fmt::Display for UdpError {
 /// Carrot frame kind appears while it is configured batched, name the
 /// `BATCH_MODE` mismatch. The batch magic does not provide auto-detection.
 pub fn classify_decode_error(error: &CodecError, bytes: &[u8], batched: bool) -> UdpError {
-    let starts_with_batch_magic =
-        bytes.len() >= 2 && bytes[0] == b'C' && bytes[1] == b'R';
-    let looks_like_carrot_frame =
-        bytes.first().is_some_and(|byte| (0..=2).contains(&(byte & 0x03)));
+    let starts_with_batch_magic = bytes.len() >= 2 && bytes[0] == b'C' && bytes[1] == b'R';
+    let looks_like_carrot_frame = bytes
+        .first()
+        .is_some_and(|byte| (0..=2).contains(&(byte & 0x03)));
     if batched && !starts_with_batch_magic && looks_like_carrot_frame {
         return UdpError::BatchModeMismatch;
     }
@@ -146,6 +146,21 @@ fn transient_receive_error(error: &io::Error) -> bool {
         io::ErrorKind::WouldBlock
             | io::ErrorKind::TimedOut
             | io::ErrorKind::ConnectionRefused
+            | io::ErrorKind::ConnectionReset
+            | io::ErrorKind::HostUnreachable
+            | io::ErrorKind::NetworkUnreachable
+    )
+}
+
+/// True for the ICMP-derived errors a connected UDP socket reports on
+/// `send` when the peer was unreachable when the datagram left. Like the
+/// receive-side counterparts these are transient for a connectionless
+/// channel: the core retransmits, and a permanently-absent peer surfaces
+/// as an application-level timeout, never as a send error.
+fn transient_send_error(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::ConnectionRefused
             | io::ErrorKind::ConnectionReset
             | io::ErrorKind::HostUnreachable
             | io::ErrorKind::NetworkUnreachable
@@ -445,8 +460,11 @@ impl UdpTransport {
     ) -> Result<usize, UdpError> {
         let written = encode_datagram_into(frames, self.batch_enabled, self.max_payload, out)
             .map_err(UdpError::Codec)?;
-        self.socket.send_to(&out[..written], destination)?;
-        Ok(1)
+        match self.socket.send_to(&out[..written], destination) {
+            Ok(_) => Ok(1),
+            Err(error) if transient_send_error(&error) => Ok(0),
+            Err(error) => Err(UdpError::Io(error)),
+        }
     }
 
     /// Send frames with feedback routing: when unicast feedback is enabled,
@@ -490,8 +508,11 @@ impl UdpTransport {
         for (destination, batch) in feedback {
             let written = encode_datagram_into(&batch, self.batch_enabled, self.max_payload, out)
                 .map_err(UdpError::Codec)?;
-            self.socket.send_to(&out[..written], destination)?;
-            packets += 1;
+            match self.socket.send_to(&out[..written], destination) {
+                Ok(_) => packets += 1,
+                Err(error) if transient_send_error(&error) => {}
+                Err(error) => return Err(UdpError::Io(error)),
+            }
         }
         Ok(packets)
     }
@@ -573,6 +594,7 @@ impl UdpTransport {
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     return Err(UdpError::WouldBlock);
                 }
+                Err(error) if transient_send_error(&error) => {}
                 Err(error) => return Err(UdpError::Io(error)),
             }
             packets += 1;
@@ -601,8 +623,13 @@ impl UdpTransport {
             Err(error) => return Err(UdpError::Io(error)),
         };
         let rx_ns = unix_time_ns();
-        let decoded = decode_datagram_into(&wire_out[..length], self.batch_enabled, self.max_payload, frames_out)
-            .map_err(|error| classify_decode_error(&error, &wire_out[..length], self.batch_enabled))?;
+        let decoded = decode_datagram_into(
+            &wire_out[..length],
+            self.batch_enabled,
+            self.max_payload,
+            frames_out,
+        )
+        .map_err(|error| classify_decode_error(&error, &wire_out[..length], self.batch_enabled))?;
         let loopback = self.is_loopback(source.ip());
         if !loopback {
             // Passive address map (unicast feedback): remember where each
@@ -731,7 +758,8 @@ mod tests {
         let mut out = [0u8; 2048];
         a.send_frames_routed(&frames, &mut out).unwrap();
 
-        b.set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+        b.set_read_timeout(Some(Duration::from_millis(500)))
+            .unwrap();
         let mut wire = [0u8; 2048];
         let mut decoded = [Frame::default(); 4];
         let received = b
@@ -748,7 +776,8 @@ mod tests {
         outsider
             .send_to(b"foreign", SocketAddr::from((Ipv4Addr::LOCALHOST, port_a)))
             .unwrap();
-        a.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+        a.set_read_timeout(Some(Duration::from_millis(200)))
+            .unwrap();
         let mut wire = [0u8; 2048];
         let mut decoded = [Frame::default(); 4];
         assert!(a.recv_frames(&mut decoded, &mut wire).unwrap().is_none());

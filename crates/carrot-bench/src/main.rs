@@ -2266,7 +2266,9 @@ fn parse_peer(peer: &str, default_port: u16) -> Result<std::net::SocketAddr, Str
     if let Ok(address) = peer.parse::<std::net::Ipv4Addr>() {
         return Ok(std::net::SocketAddr::from((address, default_port)));
     }
-    Err(format!("--peer must be address or address:port, got {peer}"))
+    Err(format!(
+        "--peer must be address or address:port, got {peer}"
+    ))
 }
 
 /// One transport implementation, two channel profiles chosen by

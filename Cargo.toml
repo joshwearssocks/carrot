@@ -4,6 +4,7 @@ members = [
     "crates/carrot-udp",
     "crates/carrot-conformance",
     "crates/carrot-bench",
+    "crates/carrot-sync",
 ]
 resolver = "2"
 

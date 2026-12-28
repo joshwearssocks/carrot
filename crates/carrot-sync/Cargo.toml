@@ -1,0 +1,11 @@
+[package]
+name = "carrot-sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Carrot file transfer reference application (library + carrot-sync CLI)"
+
+[dependencies]
+carrot-core = { path = "../carrot-core" }
+carrot-udp = { path = "../carrot-udp" }
+clap = { version = "4", features = ["derive"] }
