@@ -32,6 +32,12 @@ struct TrackedReceiver {
     id: u16,
     last_feedback_ns: u64,
     stale_announced: bool,
+    /// D4: most recent advertised headroom (spec 6.4); `adv_valid` false
+    /// until this receiver first advertises. Free bytes scaled: wire value
+    /// times 256.
+    adv_valid: bool,
+    adv_slots: u16,
+    adv_bytes: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,8 +199,17 @@ struct ReceiverState<
     gap_count: u16,
     gap_reported_ns: Option<u64>,
     holdoff_due_ns: Option<u64>,
-    /// REORDER_TIMEOUT hole clock: start of the current silent pending hole.
+    /// REORDER_TIMEOUT hole clock: start of the current pending hole.
     hole_since_ns: Option<u64>,
+    /// D1: the current range has emitted its declaration metric event. The
+    /// metric belongs to declaration, not detection.
+    hole_declared: bool,
+    /// D1: the current range was declared with declare-and-advance
+    /// (abandoned). Abandoned ranges keep the bounded re-report cadence and
+    /// are not closed by arrival-resolution; a covering retransmission or a
+    /// slot reset cancels them. Under the reliable preset expected never
+    /// advances on timeout, so this stays false and repair closes the range.
+    gap_advanced: bool,
 }
 
 impl<'a, const MAX_FRAMES: usize, const REASSEMBLY_SIZE: usize, const MAX_DELIVERED: usize>
@@ -228,6 +243,8 @@ impl<'a, const MAX_FRAMES: usize, const REASSEMBLY_SIZE: usize, const MAX_DELIVE
             gap_reported_ns: None,
             holdoff_due_ns: None,
             hole_since_ns: None,
+            hole_declared: false,
+            gap_advanced: false,
         }
     }
 }
@@ -327,6 +344,9 @@ impl<
                 id: 0,
                 last_feedback_ns: 0,
                 stale_announced: false,
+                adv_valid: false,
+                adv_slots: 0,
+                adv_bytes: 0,
             }; MAX_TRACKED_RECEIVERS],
             events: [None; MAX_EVENTS],
             event_head: 0,
@@ -360,6 +380,9 @@ impl<
             id: 0,
             last_feedback_ns: 0,
             stale_announced: false,
+            adv_valid: false,
+            adv_slots: 0,
+            adv_bytes: 0,
         }; MAX_TRACKED_RECEIVERS];
         self.events = [None; MAX_EVENTS];
         self.event_head = 0;
@@ -639,11 +662,31 @@ impl<
         self.queue_message_with_tracking(payload, origin_ns, true)
     }
 
+    /// Queue a message whose DATA frames request immediate acknowledgement
+    /// even under hybrid observability (see `DataFrame::request_ack`).
+    pub fn queue_message_requesting_ack(
+        &mut self,
+        payload: &'a [u8],
+        origin_ns: u64,
+    ) -> Result<(), CoreError> {
+        self.queue_message_inner(payload, origin_ns, true, true)
+    }
+
     pub fn queue_message_with_tracking(
         &mut self,
         payload: &'a [u8],
         origin_ns: u64,
         track: bool,
+    ) -> Result<(), CoreError> {
+        self.queue_message_inner(payload, origin_ns, track, false)
+    }
+
+    fn queue_message_inner(
+        &mut self,
+        payload: &'a [u8],
+        origin_ns: u64,
+        track: bool,
+        request_ack: bool,
     ) -> Result<(), CoreError> {
         let chunks = self.chunk_count(payload.len());
         if self.queue_len + chunks > self.config.queue_capacity
@@ -659,6 +702,31 @@ impl<
                 || self.retry_len() + chunks > MAX_FRAMES)
         {
             return Err(CoreError::RetryWindowFull);
+        }
+        // D4 (spec 6.4): reliable-preset clamp to advertised receiver
+        // headroom. Receivers that never advertise impose no clamp; the
+        // retained-payload byte total is bounded by the minimum advertised
+        // byte headroom. Message-granular admission (all chunks or none).
+        if self.config.reliable {
+            let mut found = false;
+            let mut min_slots = u64::MAX;
+            let mut min_bytes = u64::MAX;
+            for tracked in self.tracked.iter() {
+                if tracked.occupied && tracked.adv_valid {
+                    found = true;
+                    min_slots = min_slots.min(u64::from(tracked.adv_slots));
+                    min_bytes = min_bytes.min(u64::from(tracked.adv_bytes));
+                }
+            }
+            if found {
+                let outstanding = self.frames_queued.saturating_sub(self.frames_acked);
+                if outstanding >= min_slots {
+                    return Err(CoreError::RetryWindowFull);
+                }
+                if self.retained_payload_bytes() >= min_bytes {
+                    return Err(CoreError::RetryWindowFull);
+                }
+            }
         }
 
         let max_payload = self.config.max_frame_size - 24;
@@ -682,6 +750,7 @@ impl<
                 // R5: sticky epoch bit for the whole post-wrap epoch.
                 rollover: self.sequence_wrapped,
                 time_misalign: !self.config.clock_sync,
+                request_ack,
                 payload: &payload[offset..offset + length],
                 crc: crc16_ccitt_false(&payload[offset..offset + length]),
                 origin_ns,
@@ -1045,17 +1114,21 @@ impl<
                 return Ok(());
             }
             if distance <= self.config.reorder_window as u16 {
-                // R2: benign in-window reordering is silent. The REORDER_TIMEOUT
-                // hole clock starts at first evidence of the hole.
+                // D1: the buffered arrival jumped over expected and detects
+                // the range [expected, sequence). The REORDER_TIMEOUT hole
+                // clock starts at first evidence of the hole.
                 if self.receivers[slot].hole_since_ns.is_none() {
                     self.receivers[slot].hole_since_ns = Some(self.now_ns);
                 }
                 Self::pending_insert(&mut self.receivers[slot], Frame::Data(data))?;
+                self.detect_hole(slot, sequence)?;
+                self.check_hole_resolved(slot)?;
                 return Ok(());
             }
             // R2: window overflow => declare and advance. Applies to fragments
             // as well as unfragmented frames (clause 4).
             self.declare_gap(slot, expected, distance)?;
+            self.receivers[slot].gap_advanced = true;
             if self.receivers[slot].assembly_active {
                 Self::reset_assembly(&mut self.receivers[slot]);
                 self.push_event(CoreEvent::Error { origin, reason: 12 })?;
@@ -1102,6 +1175,8 @@ impl<
                 self.receivers[slot].gap_open = false;
                 self.receivers[slot].holdoff_due_ns = None;
                 self.receivers[slot].gap_reported_ns = None;
+                self.receivers[slot].hole_declared = false;
+                self.receivers[slot].gap_advanced = false;
             }
         }
 
@@ -1145,14 +1220,20 @@ impl<
             return Ok(());
         }
         match self.config.strategy {
-            ObservabilityStrategy::Rx => Ok(()),
+            // D2: RX answers a release-assist duplicate of a flagged frame
+            // with the single frame acknowledgement (opt-in exception).
+            ObservabilityStrategy::Rx => {
+                if data.request_ack {
+                    self.send_frame_ack(slot, data, rx_ns)?;
+                }
+                Ok(())
+            }
             ObservabilityStrategy::Tx => self.send_frame_ack(slot, data, rx_ns),
             ObservabilityStrategy::Hybrid => {
-                let expected = self.receivers[slot].expected;
-                let ack = AckFrame {
+                let mut ack = AckFrame {
                     receiver: self.config.participant_id,
                     origin: data.sender,
-                    sequence: Self::previous_sequence(expected),
+                    sequence: Self::previous_sequence(self.receivers[slot].expected),
                     ok: true,
                     late: false,
                     skipped: false,
@@ -1161,10 +1242,89 @@ impl<
                     has_timestamp: self.config.latency_metrics,
                     missed: 0,
                     rx_ns,
+                    flow_control: false,
+                    free_slots: 0,
+                    free_bytes: 0,
                 };
+                self.apply_flow_control(slot, &mut ack);
                 self.push_event(CoreEvent::Send(Frame::Ack(ack)))
             }
         }
+    }
+
+    /// D1 (spec 7.1): a forward-jump arrival detects [expected, arriving) and
+    /// reports it immediately under every strategy (RX behind the holdoff,
+    /// which starts at detection). No gap metric event, no expected advance.
+    /// An arrival that extends an already-open range purchases no fresh
+    /// report; the shared re-report bound governs.
+    fn detect_hole(&mut self, slot: usize, arriving: u16) -> Result<(), CoreError> {
+        let expected = self.receivers[slot].expected;
+        let distance = Self::sequence_distance(expected, arriving);
+        if distance == 0 {
+            return Ok(());
+        }
+        let open = self.receivers[slot].gap_open;
+        if !open {
+            self.open_gap_report(slot, expected, distance)?;
+            return Ok(());
+        }
+        let first = self.receivers[slot].gap_first;
+        let count = self.receivers[slot].gap_count;
+        let span = Self::sequence_distance(first, arriving);
+        if span > count {
+            self.receivers[slot].gap_count = span;
+        }
+        Ok(())
+    }
+
+    /// D1: resolution. Once every position of the open range has arrived
+    /// (buffered in pending or released through expected), the range closes
+    /// silently: an unfired RX holdoff report is cancelled and re-reporting
+    /// stops. Abandoned (declare-and-advance) ranges are exempt: they keep
+    /// the bounded re-report cadence until a covering retransmission arrives.
+    /// Under the reliable preset expected never advances on timeout, so a
+    /// passed position there is always genuine delivery.
+    fn check_hole_resolved(&mut self, slot: usize) -> Result<(), CoreError> {
+        let state = &self.receivers[slot];
+        if !state.gap_open || state.gap_advanced {
+            return Ok(());
+        }
+        let first = state.gap_first;
+        let count = state.gap_count;
+        let expected = state.expected;
+        for offset in 0..count {
+            let sequence = first.wrapping_add(offset);
+            let passed = Self::sequence_distance(expected, sequence) >= 32768;
+            if !passed && !Self::contains_pending(state, sequence) {
+                return Ok(());
+            }
+        }
+        let state = &mut self.receivers[slot];
+        state.gap_open = false;
+        state.holdoff_due_ns = None;
+        state.gap_reported_ns = None;
+        state.hole_declared = false;
+        Ok(())
+    }
+
+    /// D4 (spec 6.4): receiver headroom, measured when the acknowledgement
+    /// coverage is computed: free reorder-window slots and free reassembly
+    /// bytes in 256-byte units, saturating. Positive acknowledgements only;
+    /// loss reports omit the block.
+    fn apply_flow_control(&self, slot: usize, ack: &mut AckFrame) {
+        if !self.config.flow_control_advertise {
+            return;
+        }
+        let state = &self.receivers[slot];
+        let used = state.pending.iter().filter(|entry| entry.is_some()).count();
+        ack.flow_control = true;
+        ack.free_slots = self
+            .config
+            .reorder_window
+            .saturating_sub(used)
+            .min(u16::MAX as usize) as u16;
+        let free = self.config.reassembly_buffer_size.saturating_sub(state.assembly_len) / 256;
+        ack.free_bytes = free.min(u16::MAX as usize) as u16;
     }
 
     fn release_pending(&mut self, slot: usize) -> Result<(), CoreError> {
@@ -1191,6 +1351,7 @@ impl<
         } else {
             self.receivers[slot].hole_since_ns = Some(self.now_ns);
         }
+        self.check_hole_resolved(slot)?;
         Ok(())
     }
 
@@ -1213,6 +1374,11 @@ impl<
         let late = self.data_is_late(&data, rx_ns);
         Self::mark_delivered(&mut self.receivers[slot], data.sequence);
         if self.config.strategy == ObservabilityStrategy::Tx {
+            self.send_frame_ack(slot, &data, rx_ns)?;
+        }
+        if self.config.strategy == ObservabilityStrategy::Rx && data.request_ack {
+            // D2: RX single-frame acknowledgement is the opt-in exception to
+            // RX silence.
             self.send_frame_ack(slot, &data, rx_ns)?;
         }
 
@@ -1396,7 +1562,7 @@ impl<
     ) -> Result<(), CoreError> {
         let origin = data.sender;
         let late = self.data_is_late(data, rx_ns);
-        let ack = AckFrame {
+        let mut ack = AckFrame {
             receiver: self.config.participant_id,
             origin,
             sequence: data.sequence,
@@ -1408,8 +1574,11 @@ impl<
             has_timestamp: self.config.latency_metrics,
             missed: 0,
             rx_ns,
+            flow_control: false,
+            free_slots: 0,
+            free_bytes: 0,
         };
-        let _ = slot;
+        self.apply_flow_control(slot, &mut ack);
         self.push_event(CoreEvent::Send(Frame::Ack(ack)))
     }
 
@@ -1422,14 +1591,18 @@ impl<
         if self.config.strategy != ObservabilityStrategy::Hybrid {
             return Ok(());
         }
-        let state = &mut self.receivers[slot];
-        state.hybrid_count += 1;
-        if state.hybrid_count >= self.config.hybrid_ack_interval || (data.chunk > 0 && !data.more) {
-            let sequence = Self::previous_sequence(state.expected);
-            let ack = AckFrame {
+        let triggered = {
+            let state = &mut self.receivers[slot];
+            state.hybrid_count += 1;
+            state.hybrid_count >= self.config.hybrid_ack_interval
+                || data.request_ack
+                || (data.chunk > 0 && !data.more)
+        };
+        if triggered {
+            let mut ack = AckFrame {
                 receiver: self.config.participant_id,
                 origin: data.sender,
-                sequence,
+                sequence: Self::previous_sequence(self.receivers[slot].expected),
                 ok: true,
                 late: false,
                 skipped: false,
@@ -1438,8 +1611,12 @@ impl<
                 has_timestamp: self.config.latency_metrics,
                 missed: 0,
                 rx_ns,
+                flow_control: false,
+                free_slots: 0,
+                free_bytes: 0,
             };
-            state.hybrid_count = 0;
+            self.apply_flow_control(slot, &mut ack);
+            self.receivers[slot].hybrid_count = 0;
             self.push_event(CoreEvent::Send(Frame::Ack(ack)))?;
         }
         Ok(())
@@ -1455,11 +1632,10 @@ impl<
                 continue;
             }
             let origin = state.id.unwrap_or(0);
-            let sequence = Self::previous_sequence(state.expected);
-            let ack = AckFrame {
+            let mut ack = AckFrame {
                 receiver: self.config.participant_id,
                 origin,
-                sequence,
+                sequence: Self::previous_sequence(state.expected),
                 ok: true,
                 late: false,
                 skipped: false,
@@ -1468,7 +1644,11 @@ impl<
                 has_timestamp: self.config.latency_metrics,
                 missed: 0,
                 rx_ns: self.now_ns,
+                flow_control: false,
+                free_slots: 0,
+                free_bytes: 0,
             };
+            self.apply_flow_control(slot, &mut ack);
             self.push_event(CoreEvent::Send(Frame::Ack(ack)))?;
             self.receivers[slot].hybrid_count = 0;
         }
@@ -1479,8 +1659,8 @@ impl<
     // R2 gap declaration, holdoff, and re-declaration.
     // ------------------------------------------------------------------
 
-    /// Declare a gap: emit the coalesced metric event once, then either report
-    /// immediately (TX/hybrid) or schedule the report behind the RX holdoff.
+    /// Declare a gap (spec 7.1): emit the coalesced metric event once, then
+    /// open the reporting phase for the range.
     fn declare_gap(
         &mut self,
         slot: usize,
@@ -1493,6 +1673,20 @@ impl<
             first_missing,
             count,
         })?;
+        self.receivers[slot].hole_declared = true;
+        self.open_gap_report(slot, first_missing, count)
+    }
+
+    /// D1: reporting phase for one range (detected or declared): one report,
+    /// either immediately or behind the RX holdoff. The shared
+    /// once-per-REORDER_TIMEOUT re-report bound in check_gap_reports governs
+    /// from here.
+    fn open_gap_report(
+        &mut self,
+        slot: usize,
+        first_missing: u16,
+        count: u16,
+    ) -> Result<(), CoreError> {
         let delay_us = self.effective_nack_delay_us();
         let holdoff = if self.config.strategy == ObservabilityStrategy::Rx && delay_us > 0 {
             let draw = if self.config.draw.is_some() {
@@ -1514,6 +1708,7 @@ impl<
             state.gap_first = first_missing;
             state.gap_count = count;
             state.gap_reported_ns = None;
+            state.gap_advanced = false;
             state.holdoff_due_ns = holdoff;
         }
         if holdoff.is_none() {
@@ -1548,6 +1743,9 @@ impl<
                 has_timestamp: self.config.latency_metrics,
                 missed: chunk as u8,
                 rx_ns: self.now_ns,
+                flow_control: false,
+                free_slots: 0,
+                free_bytes: 0,
             };
             self.push_event(CoreEvent::Send(Frame::Ack(ack)))?;
             sequence = sequence.wrapping_add(chunk);
@@ -1584,7 +1782,30 @@ impl<
                 }
             }
             if let Some(first) = first {
+                if self.config.reliable {
+                    // D3 (spec 7.1): reliable never abandons through the
+                    // watermark. Timeout declaration does NOT advance expected
+                    // past unresolved holes; the range stays reported under
+                    // the shared bound (check_gap_reports paces re-reports)
+                    // and the cumulative ACK watermark therefore remains
+                    // below the oldest hole.
+                    if !self.receivers[slot].gap_open {
+                        self.open_gap_report(slot, expected, first_distance)?;
+                    }
+                    if !self.receivers[slot].hole_declared {
+                        self.receivers[slot].hole_declared = true;
+                        let origin = self.receivers[slot].id.unwrap_or(0);
+                        self.push_event(CoreEvent::Gap {
+                            origin,
+                            first_missing: expected,
+                            count: first_distance,
+                        })?;
+                    }
+                    self.receivers[slot].hole_since_ns = None;
+                    continue;
+                }
                 self.declare_gap(slot, expected, first_distance)?;
+                self.receivers[slot].gap_advanced = true;
                 self.receivers[slot].hole_since_ns = None;
                 self.receivers[slot].expected = first;
                 self.release_pending(slot)?;
@@ -1662,6 +1883,18 @@ impl<
             .find(|index| self.tracked[*index].occupied && self.tracked[*index].id == receiver)
     }
 
+    /// D4: total payload bytes of retained (queued-but-unreleased) frames.
+    fn retained_payload_bytes(&self) -> u64 {
+        self.retry
+            .iter()
+            .flatten()
+            .map(|entry| match entry.frame {
+                Frame::Data(data) => data.payload.len() as u64,
+                Frame::Ack(_) | Frame::Discovery(_) => 0,
+            })
+            .sum()
+    }
+
     /// Implicit join on first feedback. Returns `Err(TooManyReceivers)` after
     /// notifying the application when the bounded table is full.
     fn join_tracked(&mut self, receiver: u16) -> Result<usize, CoreError> {
@@ -1685,6 +1918,9 @@ impl<
             id: receiver,
             last_feedback_ns: self.now_ns,
             stale_announced: false,
+            adv_valid: false,
+            adv_slots: 0,
+            adv_bytes: 0,
         };
         Ok(slot)
     }
@@ -1726,6 +1962,9 @@ impl<
                 id: 0,
                 last_feedback_ns: 0,
                 stale_announced: false,
+                adv_valid: false,
+                adv_slots: 0,
+                adv_bytes: 0,
             };
         }
         Ok(())
@@ -1734,6 +1973,16 @@ impl<
     fn accept_ack(&mut self, ack: AckFrame) -> Result<(), CoreError> {
         if ack.origin != self.config.participant_id {
             return Ok(());
+        }
+        if self.config.reliable && ack.flow_control {
+            // D4: any acknowledgement kind refreshes the receiver's advertised
+            // headroom; the reporting receiver joins the tracked set.
+            let slot = self.join_tracked(ack.receiver)?;
+            let tracked = &mut self.tracked[slot];
+            tracked.adv_valid = true;
+            tracked.adv_slots = ack.free_slots;
+            tracked.adv_bytes = u32::from(ack.free_bytes).saturating_mul(256);
+            self.touch_tracked(slot);
         }
         if ack.skipped {
             self.loss_reports_received = self.loss_reports_received.saturating_add(1);

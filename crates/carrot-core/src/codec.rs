@@ -125,6 +125,9 @@ pub fn encode_frame<'a>(frame: &Frame<'a>) -> Result<EncodedFrame<'a>, CodecErro
             if frame.more {
                 flags |= 1 << 3;
             }
+            if frame.request_ack {
+                flags |= 1 << 4;
+            }
             encoded.header[4] = flags;
             encoded.header[5] = frame.retry_ordinal;
             put_u16(&mut encoded.header, 6, frame.crc);
@@ -133,7 +136,14 @@ pub fn encode_frame<'a>(frame: &Frame<'a>) -> Result<EncodedFrame<'a>, CodecErro
             put_u32(&mut encoded.header, 20, frame.chunk);
         }
         Frame::Ack(frame) => {
-            encoded.header_len = if frame.has_timestamp { 16 } else { 8 };
+            let mut header_len = 8usize;
+            if frame.has_timestamp {
+                header_len += 8;
+            }
+            if frame.flow_control {
+                header_len += 4;
+            }
+            encoded.header_len = header_len;
             put_u16(
                 &mut encoded.header,
                 0,
@@ -163,10 +173,20 @@ pub fn encode_frame<'a>(frame: &Frame<'a>) -> Result<EncodedFrame<'a>, CodecErro
             if frame.cumulative {
                 flags |= 1 << 5;
             }
+            if frame.flow_control {
+                flags |= 1 << 6;
+            }
             encoded.header[6] = flags;
             encoded.header[7] = frame.missed;
+            let mut offset = 8usize;
             if frame.has_timestamp {
-                put_u64(&mut encoded.header, 8, frame.rx_ns);
+                put_u64(&mut encoded.header, offset, frame.rx_ns);
+                offset += 8;
+            }
+            if frame.flow_control {
+                // Fixed option order: flow-control block follows the timestamp.
+                put_u16(&mut encoded.header, offset, frame.free_slots);
+                put_u16(&mut encoded.header, offset + 2, frame.free_bytes);
             }
         }
         Frame::Discovery(frame) => {
@@ -281,7 +301,7 @@ pub fn decode_frame(bytes: &[u8]) -> Result<(Frame<'_>, usize), CodecError> {
                 return Err(CodecError::InvalidLength);
             }
             let flags = bytes[4];
-            if flags & 0xF0 != 0 {
+            if flags & 0xE0 != 0 {
                 return Err(CodecError::InvalidFlags);
             }
             let chunk_size = read_u32(bytes, 16) as usize;
@@ -296,6 +316,7 @@ pub fn decode_frame(bytes: &[u8]) -> Result<(Frame<'_>, usize), CodecError> {
             data.time_misalign = flags & (1 << 1) != 0;
             data.rollover = flags & (1 << 2) != 0;
             data.more = flags & (1 << 3) != 0;
+            data.request_ack = flags & (1 << 4) != 0;
             data.retry_ordinal = bytes[5];
             data.crc = read_u16(bytes, 6);
             data.origin_ns = read_u64(bytes, 8);
@@ -307,12 +328,12 @@ pub fn decode_frame(bytes: &[u8]) -> Result<(Frame<'_>, usize), CodecError> {
             Ok((Frame::Data(data), bytes.len()))
         }
         Frame::Ack(mut ack) => {
-            if bytes.len() != 8 && bytes.len() != 16 {
+            if bytes.len() < 8 || bytes.len() > 20 {
                 return Err(CodecError::InvalidLength);
             }
             let origin = read_u16(bytes, 2);
             let flags = bytes[6];
-            if origin >= 16384 || flags & 0xC0 != 0 {
+            if origin >= 16384 || flags & 0x80 != 0 {
                 return Err(CodecError::InvalidFlags);
             }
             ack.origin = origin;
@@ -323,14 +344,27 @@ pub fn decode_frame(bytes: &[u8]) -> Result<(Frame<'_>, usize), CodecError> {
             ack.time_misalign = flags & (1 << 3) != 0;
             ack.has_timestamp = flags & (1 << 4) != 0;
             ack.cumulative = flags & (1 << 5) != 0;
+            ack.flow_control = flags & (1 << 6) != 0;
             ack.missed = bytes[7];
+            // Length MUST equal 8 + 8*RX_TIMESTAMP_PRESENT + 4*FLOW_CONTROL_PRESENT.
+            let mut expected = 8usize;
             if ack.has_timestamp {
-                if bytes.len() != 16 {
-                    return Err(CodecError::InvalidLength);
-                }
-                ack.rx_ns = read_u64(bytes, 8);
-            } else if bytes.len() != 8 {
+                expected += 8;
+            }
+            if ack.flow_control {
+                expected += 4;
+            }
+            if bytes.len() != expected {
                 return Err(CodecError::InvalidLength);
+            }
+            let mut offset = 8usize;
+            if ack.has_timestamp {
+                ack.rx_ns = read_u64(bytes, offset);
+                offset += 8;
+            }
+            if ack.flow_control {
+                ack.free_slots = read_u16(bytes, offset);
+                ack.free_bytes = read_u16(bytes, offset + 2);
             }
             if ack.skipped && (ack.cumulative || ack.ok) {
                 return Err(CodecError::InvalidFlags);
@@ -462,6 +496,7 @@ mod tests {
             retry_ordinal: 0,
             rollover: false,
             time_misalign: false,
+            request_ack: false,
             payload,
             crc: crc16_ccitt_false(payload),
             origin_ns: 1234,
@@ -481,6 +516,9 @@ mod tests {
             has_timestamp: true,
             missed: 0,
             rx_ns: 5678,
+            flow_control: false,
+            free_slots: 0,
+            free_bytes: 0,
         })
     }
 
@@ -610,7 +648,7 @@ mod tests {
         let encoded = encode_frame(&frame).unwrap();
         let mut bytes = [0u8; 32];
         let written = encoded.write_to(&mut bytes).unwrap();
-        bytes[4] = 16;
+        bytes[4] = 32;
         assert_eq!(
             decode_frame(&bytes[..written]),
             Err(CodecError::InvalidFlags)

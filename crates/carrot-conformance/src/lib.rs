@@ -151,6 +151,7 @@ pub fn frame_to_core(frame: &TraceFrame) -> Result<Frame<'_>, ConformanceError> 
                 retry_ordinal: required(frame.retry_ordinal, "retryOrdinal")?,
                 rollover: required(frame.rollover, "rollover")?,
                 time_misalign: required(frame.time_misalign, "timeMisalign")?,
+                request_ack: false,
                 payload,
                 crc: required(frame.crc, "crc")?,
                 origin_ns: timestamp(frame.origin_ns.as_ref(), "originNs")?,
@@ -168,6 +169,9 @@ pub fn frame_to_core(frame: &TraceFrame) -> Result<Frame<'_>, ConformanceError> 
             has_timestamp: required(frame.has_timestamp, "hasTimestamp")?,
             missed: required(frame.missed, "missed")?,
             rx_ns: timestamp(frame.rx_ns.as_ref(), "rxNs")?,
+            flow_control: false,
+            free_slots: 0,
+            free_bytes: 0,
         })),
         "DISCOVERY" => Ok(Frame::Discovery(DiscoveryFrame {
             sender: required(frame.sender, "sender")?,

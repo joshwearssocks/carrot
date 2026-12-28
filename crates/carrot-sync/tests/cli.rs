@@ -119,6 +119,7 @@ fn happy_path_multiwindow_file() {
     let dir = unique_dir("happy-big");
     let source = sample_file(&dir, 6 * 1024 * 1024);
     let (send_port, recv_port) = ports(2);
+    eprintln!("TEST-DEBUG ports {send_port} {recv_port} source {}", source.display());
     let (mut receiver, out_dir) = spawn_recv(&dir, recv_port, send_port, &["--wait-secs", "90"]);
     std::thread::sleep(Duration::from_millis(150));
     let send = run_send(
@@ -132,7 +133,13 @@ fn happy_path_multiwindow_file() {
             "300",
         ],
     );
-    assert!(send.status.success());
+    let send_stdout = String::from_utf8_lossy(&send.stdout).to_string();
+    let send_stderr = String::from_utf8_lossy(&send.stderr).to_string();
+    assert!(
+        send.status.success(),
+        "sender failed: stdout={send_stdout} stderr_tail={}",
+        send_stderr.lines().rev().take(3).collect::<Vec<_>>().join(" | ")
+    );
     let status = wait_child(&mut receiver, Duration::from_secs(120));
     assert!(status.success());
     assert_eq!(

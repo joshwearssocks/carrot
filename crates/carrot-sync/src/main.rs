@@ -101,6 +101,21 @@ struct CommonArgs {
     retry_period_us: u32,
     #[arg(long, help = "Final summary as JSON on stdout")]
     json: bool,
+    #[arg(
+        long,
+        default_value = "hybrid",
+        value_parser = ["hybrid", "tx"],
+        help = "Observability strategy: hybrid (cumulative ACKs, the bulk-transfer mode) or tx (per-frame ACKs)"
+    )]
+    strategy: String,
+
+    #[arg(
+        long,
+        default_value_t = 10,
+        help = "Hybrid: newly received frames between cumulative ACKs"
+    )]
+    ack_interval: u32,
+
 }
 
 #[derive(Args)]
@@ -207,11 +222,14 @@ fn open_session(common: &CommonArgs, id_default: u16) -> Result<Session, Outcome
     // Default in-flight window is deliberately below the reorder storage so
     // the receiver can always absorb a full window of out-of-order frames
     // without declare-and-advance ever being reached for in-window data.
+    // A/B streaming depth: outstanding frames = 2x the hybrid ACK interval.
+    // The sender fills one batch beyond the last acknowledged batch and no
+    // further, so backpressure against hardware and kernel buffers is
+    // structural (window x frame size stays far below any buffer), and the
+    // cumulative ACK for batch N releases room for batch N+1. Larger
+    // windows flood the receiver socket under any scheduling jitter.
     let mut window = if common.retry_window == 0 {
-        // 512 frames retransmitted once per retry period (~25 ms) bounds
-        // the worst-case retry burst near a wired receiver's practical
-        // drain capacity, so congestion collapses stay recoverable.
-        512
+        2 * common.ack_interval.max(1) as usize
     } else {
         common.retry_window
     };
@@ -256,7 +274,12 @@ fn open_session(common: &CommonArgs, id_default: u16) -> Result<Session, Outcome
         .map_err(|error| io(error.to_string()))?;
 
     let mut config = Config::new(participant_id);
-    config.strategy = ObservabilityStrategy::Tx;
+    config.strategy = if common.strategy == "hybrid" {
+        ObservabilityStrategy::Hybrid
+    } else {
+        ObservabilityStrategy::Tx
+    };
+    config.hybrid_ack_interval = common.ack_interval.max(1);
     config.retry_enabled = true;
     config.reliable = true;
     config.dynamic_discovery = false;
@@ -276,7 +299,12 @@ fn open_session(common: &CommonArgs, id_default: u16) -> Result<Session, Outcome
     // sender's window MUST stay inside the receiver's reorder window.
     // Both roles share this configuration; window < reorder always holds.
     config.reorder_window = (window * 2).min(CORE_MAX_WINDOW);
-    config.reorder_timeout_us = 250_000;
+    // A declared hole is permanent: hybrid cumulative ACKs release through
+    // abandoned positions (watermark honesty, core 7.4), so the sender must
+    // have ample time to repair before the receiver declares. Retries land
+    // within a few RETRY_PERIODs; the budget covers deep congestion without
+    // declaring under retransit.
+    config.reorder_timeout_us = 2_000_000;
     // A tracked receiver silent for 2 s mid-transfer ends the transfer as
     // receiver_lost rather than blocking release forever (spec §3.3).
     config.receiver_liveness_timeout_us = 2_000_000;
@@ -299,25 +327,49 @@ fn open_session(common: &CommonArgs, id_default: u16) -> Result<Session, Outcome
 }
 
 impl Session {
-    /// Queue an encoded control message (START/END/OK/FAIL) into a pool slot.
-    fn queue_bytes(&mut self, bytes: &[u8]) -> Result<(), Outcome> {
+    /// Queue an encoded message (control, data, or reply) into a pool slot.
+    /// `request_ack` marks the frame for immediate acknowledgement even in
+    /// hybrid mode (core 7.3 experimental flag). Use for small,
+    /// latency-critical messages: FT_START, FT_END, and terminal replies.
+    fn queue_bytes_ex(&mut self, bytes: &[u8], request_ack: bool) -> Result<(), Outcome> {
         let (_index, slot) = self
             .pool
             .alloc()
             .map_err(|_| Outcome::Io("payload pool exhausted".into()))?;
         slot[..bytes.len()].copy_from_slice(bytes);
         let payload: &'static [u8] = &slot[..bytes.len()];
-        self.core
-            .queue_message(payload, unix_ns())
-            .map_err(|error| Outcome::Io(format!("queue: {error}")))
+        let queued = if request_ack {
+            self.core.queue_message_requesting_ack(payload, unix_ns())
+        } else {
+            self.core.queue_message(payload, unix_ns())
+        };
+        queued.map_err(|error| Outcome::Io(format!("queue: {error}")))
     }
 
     /// Enqueue a reply (`FT_OK`/`FT_FAIL`) and pump until the core has
     /// retransmitted it to acknowledgement (spec §4.3: replies follow the
     /// same reliability rules as data).
-    fn deliver_reply(&mut self, message: &[u8], progress: &mut Progress) -> Outcome {
-        if let Err(outcome) = self.queue_bytes(message) {
+    fn deliver_reply(
+        &mut self,
+        message: &[u8],
+        progress: &mut Progress,
+        wait_for_ack: bool,
+    ) -> Outcome {
+        if let Err(outcome) = self.queue_bytes_ex(message, true) {
             return outcome;
+        }
+        // Hybrid mode cannot wait for release: the peer's cumulative ACK of
+        // this final frame races its exit (a peer that received FT_OK has
+        // no reason to stay up to acknowledge it). Instead, pump through a
+        // few retry periods so the reply itself is retransmitted into the
+        // likely loss cases, then exit.
+        if !wait_for_ack {
+            let grace = Instant::now() + Duration::from_millis(300);
+            while Instant::now() < grace {
+                let _ = service(self, &mut |_payload| {}, &mut ControlGate::None);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            return Outcome::Ok;
         }
         let deadline = Instant::now() + Duration::from_secs(REPLY_DRAIN_SECS);
         while self.core.queued_len() > 0 || self.core.retry_len() > 0 {
@@ -357,6 +409,7 @@ fn gate_keeps(gate: &mut ControlGate<'_>, frame: &Frame) -> bool {
 /// Events observed while pumping the core; surfaced to the role loops.
 #[derive(Default)]
 struct Signals {
+    discovery_seen: bool,
     receiver_liveness: bool,
     payload_received: bool,
     frames_consumed: bool,
@@ -505,12 +558,22 @@ fn send_control(
     Ok(())
 }
 
+fn unix_instant_floor() -> Instant {
+    // Oldest observable instant for the thread-local scheduler memo.
+    Instant::now() - Duration::from_secs(3_600)
+}
+
 fn service(
     session: &mut Session,
     on_payload: &mut dyn FnMut(&[u8]),
     gate: &mut ControlGate<'_>,
 ) -> Result<Signals, String> {
     let mut signals = Signals::default();
+    thread_local! {
+        static LAST_HYBRID_FLUSH: std::cell::Cell<Option<Instant>> =
+            const { std::cell::Cell::new(None) };
+    }
+    let mut last_hybrid_flush = LAST_HYBRID_FLUSH.with(|c| c.get().unwrap_or(unix_instant_floor()));
     let Session {
         transport,
         core,
@@ -551,6 +614,11 @@ fn service(
                     on_payload(message.payload());
                 }
                 CoreEvent::ReceiverLiveness { .. } => signals.receiver_liveness = true,
+                CoreEvent::DiscoveryObserved(info) => {
+                    if info.established {
+                        signals.discovery_seen = true;
+                    }
+                }
                 _ => {}
             }
         }
@@ -624,6 +692,13 @@ fn service(
     // if that overflows the core event queue, drain and re-run the timer.
     // Due entries are preserved when `poll` errors, so no retransmission is
     // lost by retrying the call.
+    if core.config().strategy == ObservabilityStrategy::Hybrid
+        && last_hybrid_flush.elapsed() >= Duration::from_millis(2)
+    {
+        core.flush_hybrid_acks().map_err(|error| error.to_string())?;
+        last_hybrid_flush = Instant::now();
+        LAST_HYBRID_FLUSH.with(|c| c.set(Some(last_hybrid_flush)));
+    }
     loop {
         match core.poll(unix_ns()) {
             Err(carrot_core::core::CoreError::EventQueueFull) => {
@@ -821,7 +896,7 @@ fn run_send(args: &SendArgs) -> i32 {
         &mut message,
     )
     .expect("start fits");
-    if let Err(outcome) = session.queue_bytes(&message[..written]) {
+    if let Err(outcome) = session.queue_bytes_ex(&message[..written], true) {
         eprintln!("carrot-sync: {}", outcome.label());
         return outcome.exit_code();
     }
@@ -905,7 +980,9 @@ fn run_send(args: &SendArgs) -> i32 {
 
         match phase {
             SenderPhase::Announce => {
-                if session.core.observability_stats().ack_received > 0 {
+                if signals.discovery_seen
+                    || session.core.observability_stats().ack_received > 0
+                {
                     phase = SenderPhase::Streaming;
                     progress.update(0, "streaming", true);
                 } else if started.elapsed() >= Duration::from_secs(args.start_timeout_secs) {
@@ -991,7 +1068,7 @@ fn run_send(args: &SendArgs) -> i32 {
                     let mut buffer = vec![0u8; codec::END_WIRE];
                     let written = codec::encode_end(transfer_id, chunk_count, &digest, &mut buffer)
                         .expect("end fits");
-                    if let Err(err) = session.queue_bytes(&buffer[..written]) {
+                    if let Err(err) = session.queue_bytes_ex(&buffer[..written], true) {
                         outcome = err;
                         break;
                     }
@@ -1252,10 +1329,12 @@ fn run_recv(args: &RecvArgs) -> i32 {
             // exit with the refusal outcome.
             let reply = reply_bytes("fail", transfer_id, reason);
             let outcome = match progress.as_mut() {
-                Some(progress) => session.deliver_reply(&reply, progress),
+                Some(progress) => {
+                    session.deliver_reply(&reply, progress, args.common.strategy == "tx")
+                }
                 None => {
                     let mut sink = Progress::new("recv", String::new(), None);
-                    session.deliver_reply(&reply, &mut sink)
+                    session.deliver_reply(&reply, &mut sink, args.common.strategy == "tx")
                 }
             };
             let final_outcome = if matches!(outcome, Outcome::Ok) {
@@ -1311,7 +1390,11 @@ fn run_recv(args: &RecvArgs) -> i32 {
             };
             let delivered = {
                 let mut sink = Progress::new("recv", String::new(), None);
-                session.deliver_reply(&reply, progress.as_mut().unwrap_or(&mut sink))
+                session.deliver_reply(
+                    &reply,
+                    progress.as_mut().unwrap_or(&mut sink),
+                    args.common.strategy == "tx",
+                )
             };
             let final_outcome = if !outcome.is_ok() { outcome } else { delivered };
             if let Some(state) = active.as_mut() {

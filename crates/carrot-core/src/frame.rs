@@ -15,6 +15,11 @@ pub struct DataFrame<'a> {
     pub retry_ordinal: u8,
     pub rollover: bool,
     pub time_misalign: bool,
+    /// Request an immediate acknowledgement for this frame even in hybrid
+    /// observability, where ACKs are otherwise periodic. Intended for
+    /// small control-bearing data (session start, terminal messages) whose
+    /// release must not wait for the ACK interval.
+    pub request_ack: bool,
     pub payload: &'a [u8],
     pub crc: u16,
     pub origin_ns: u64,
@@ -33,6 +38,11 @@ pub struct AckFrame {
     pub has_timestamp: bool,
     pub missed: u8,
     pub rx_ns: u64,
+    /// FLOW_CONTROL_PRESENT (spec 6.1/6.4): optional headroom block appended
+    /// after the receive timestamp; free bytes in 256-byte units, saturating.
+    pub flow_control: bool,
+    pub free_slots: u16,
+    pub free_bytes: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -72,11 +82,14 @@ impl<'a> Frame<'a> {
         match self {
             Frame::Data(frame) => 24 + frame.payload.len(),
             Frame::Ack(frame) => {
+                let mut len = 8usize;
                 if frame.has_timestamp {
-                    16
-                } else {
-                    8
+                    len += 8;
                 }
+                if frame.flow_control {
+                    len += 4;
+                }
+                len
             }
             Frame::Discovery(_) => 12,
         }

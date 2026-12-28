@@ -30,6 +30,9 @@ pub struct Config {
     pub max_frame_size: usize,
     pub queue_capacity: usize,
     pub reassembly_buffer_size: usize,
+    /// Append the flow-control headroom block to positive acknowledgements
+    /// (spec 6.1/6.4). Acted on only by reliable-preset senders.
+    pub flow_control_advertise: bool,
     pub retry_enabled: bool,
     pub reliable: bool,
     pub initial_sequence: u16,
@@ -92,6 +95,7 @@ impl Config {
             max_frame_size: 1472,
             queue_capacity: 16,
             reassembly_buffer_size: 4096,
+            flow_control_advertise: false,
             retry_enabled: false,
             reliable: false,
             initial_sequence: 0,

@@ -15,6 +15,7 @@ fn data<'a>(sender: u16, sequence: u16, chunk: u32, more: bool, payload: &'a [u8
         retry_ordinal: 0,
         rollover: false,
         time_misalign: false,
+        request_ack: false,
         payload,
         crc: crc16_ccitt_false(payload),
         origin_ns: 0,
@@ -157,6 +158,9 @@ fn tx_tracks_unacknowledged_frames_without_retransmission() {
             has_timestamp: false,
             missed: 0,
             rx_ns: 0,
+            flow_control: false,
+            free_slots: 0,
+            free_bytes: 0,
         }),
         0,
     )
@@ -195,6 +199,9 @@ fn rx_retry_is_nack_driven_and_evicts_old_cache_entries() {
             has_timestamp: false,
             missed: 1,
             rx_ns: 0,
+            flow_control: false,
+            free_slots: 0,
+            free_bytes: 0,
         })
     };
     core.receive_frame(nack(0), 0).unwrap();
@@ -261,6 +268,9 @@ fn reliable_tx_retries_until_ack_without_exhaustion() {
             has_timestamp: false,
             missed: 0,
             rx_ns: 0,
+            flow_control: false,
+            free_slots: 0,
+            free_bytes: 0,
         }),
         0,
     )
@@ -311,6 +321,9 @@ fn unsuccessful_ack_does_not_release_reliable_frame() {
             has_timestamp: false,
             missed: 0,
             rx_ns: 0,
+            flow_control: false,
+            free_slots: 0,
+            free_bytes: 0,
         }),
         0,
     )
@@ -352,6 +365,9 @@ fn observability_counters_track_retries_and_loss_reports() {
             has_timestamp: false,
             missed: 1,
             rx_ns: 0,
+            flow_control: false,
+            free_slots: 0,
+            free_bytes: 0,
         }),
         0,
     )
@@ -372,6 +388,9 @@ fn observability_counters_track_retries_and_loss_reports() {
             has_timestamp: false,
             missed: 0,
             rx_ns: 0,
+            flow_control: false,
+            free_slots: 0,
+            free_bytes: 0,
         }),
         0,
     )
@@ -396,6 +415,9 @@ fn observability_counters_handle_overflow_and_cumulative_acks() {
             has_timestamp: false,
             missed: 0,
             rx_ns: 0,
+            flow_control: false,
+            free_slots: 0,
+            free_bytes: 0,
         })
     }
 
@@ -870,6 +892,9 @@ fn gap_nacks_are_observability_and_do_not_enable_retry() {
                 has_timestamp: false,
                 missed: 1,
                 rx_ns: 0,
+                flow_control: false,
+                free_slots: 0,
+                free_bytes: 0,
             }),
             0,
         )
@@ -974,4 +999,293 @@ fn discovery_id_request_from_peer_gets_established_response() {
     assert!(!events
         .iter()
         .any(|event| matches!(event, CoreEvent::Error { .. })));
+}
+
+// ---------------------------------------------------------------------
+// Spec 2026-07: reporting on detection, REQUEST_ACK, reliable watermark,
+// flow control (models/PSpec/FlowSafety.p are the normative executor).
+// ---------------------------------------------------------------------
+
+fn data_flagged<'a>(sender: u16, sequence: u16, payload: &'a [u8]) -> Frame<'a> {
+    Frame::Data(DataFrame {
+        sender,
+        sequence,
+        chunk: 0,
+        more: false,
+        retry: false,
+        retry_ordinal: 0,
+        rollover: false,
+        time_misalign: false,
+        request_ack: true,
+        payload,
+        crc: crc16_ccitt_false(payload),
+        origin_ns: 0,
+    })
+}
+
+fn encode_bytes(frame: &Frame<'_>) -> Vec<u8> {
+    use carrot_core::codec::encode_frame;
+    let encoded = encode_frame(frame).unwrap();
+    let mut bytes = vec![0u8; encoded.len()];
+    encoded.write_to(&mut bytes).unwrap();
+    bytes
+}
+
+fn skipped_count(events: &[CoreEvent<'_, 64>]) -> usize {
+    events.iter().filter(|event| matches!(event, CoreEvent::Send(Frame::Ack(ack)) if ack.skipped)).count()
+}
+
+fn cumulative_seqs(events: &[CoreEvent<'_, 64>]) -> Vec<u16> {
+    events.iter().filter_map(|event| match event {
+        CoreEvent::Send(Frame::Ack(ack)) if ack.cumulative => Some(ack.sequence),
+        _ => None,
+    }).collect()
+}
+
+fn feed<'a>(core: &mut TestCore<'a>, sequence: u16, flagged: bool) -> Vec<CoreEvent<'a, 64>> {
+    static PAYLOAD: [u8; 1] = [7];
+    let frame = if flagged { data_flagged(1, sequence, &PAYLOAD) } else { data(1, sequence, 0, false, &PAYLOAD) };
+    core.receive_frame(frame, 0).unwrap();
+    drain(core)
+}
+
+#[test]
+fn detection_reports_immediately_in_every_strategy() {
+    for strategy in [ObservabilityStrategy::Rx, ObservabilityStrategy::Tx, ObservabilityStrategy::Hybrid] {
+        let mut config = Config::new(2);
+        config.strategy = strategy;
+        config.hybrid_ack_interval = 100;
+        let mut core = TestCore::new(config).unwrap();
+        feed(&mut core, 0, false);
+        // Frame 2 arrives over expected=1: the range [1,2) must be reported
+        // right away, before any poll and with no gap metric event.
+        let events = feed(&mut core, 2, false);
+        assert_eq!(skipped_count(&events), 1, "strategy {strategy:?}: report on detection");
+        assert!(!events.iter().any(|event| matches!(event, CoreEvent::Gap { .. })),
+            "detection must not count as a declaration");
+        // The missing frame arrives: resolution is silent, no further report.
+        let events = feed(&mut core, 1, false);
+        assert_eq!(skipped_count(&events), 0);
+        assert_eq!(delivered_messages(&events).len(), 2); // the hole fills and releases the buffered frame
+    }
+}
+
+#[test]
+fn reordering_before_timeout_never_declares() {
+    let mut config = Config::new(2);
+    config.hybrid_ack_interval = 100;
+    let mut core = TestCore::new(config).unwrap();
+    feed(&mut core, 0, false);
+    let events = feed(&mut core, 2, false); // hole at 1 detected and reported once
+    assert_eq!(skipped_count(&events), 1);
+    core.poll(10_000_000).unwrap(); // inside REORDER_TIMEOUT
+    let events = drain(&mut core);
+    assert_eq!(skipped_count(&events), 0);
+    feed(&mut core, 1, false); // resolved before the timeout
+    core.poll(config.reorder_timeout_us as u64 * 2000).unwrap();
+    let events = drain(&mut core);
+    assert_eq!(skipped_count(&events), 0, "resolved hole must not declare or re-report");
+    assert!(!events.iter().any(|event| matches!(event, CoreEvent::Gap { .. })));
+}
+
+#[test]
+fn detection_then_timeout_declares_once_with_re_report_bound() {
+    let mut config = Config::new(2);
+    config.hybrid_ack_interval = 100;
+    let mut core = TestCore::new(config).unwrap();
+    feed(&mut core, 0, false);
+    let events = feed(&mut core, 2, false);
+    assert_eq!(skipped_count(&events), 1, "detection report");
+    let timeout_ns = config.reorder_timeout_us as u64 * 1_000;
+    core.poll(timeout_ns).unwrap();
+    let events = drain(&mut core);
+    assert!(events.iter().any(|event| matches!(event, CoreEvent::Gap { first_missing: 1, count: 1, .. })),
+        "timeout declares the unresolved range");
+    assert_eq!(skipped_count(&events), 1, "one re-report at declaration");
+    // A third poll inside the next window stays silent.
+    core.poll(timeout_ns + timeout_ns / 2).unwrap();
+    let events = drain(&mut core);
+    assert_eq!(skipped_count(&events), 0);
+}
+
+#[test]
+fn request_ack_forces_hybrid_watermark_and_rx_frame_ack() {
+    let mut config = Config::new(2);
+    config.strategy = ObservabilityStrategy::Hybrid;
+    config.hybrid_ack_interval = 100;
+    let mut core = TestCore::new(config).unwrap();
+    assert_eq!(cumulative_seqs(&feed(&mut core, 0, false)), Vec::<u16>::new());
+    let acks = cumulative_seqs(&feed(&mut core, 1, true));
+    assert_eq!(acks, vec![1], "flagged frame forces the cumulative watermark at once");
+
+    let config = Config::new(2);
+    let mut core = TestCore::new(config).unwrap(); // RX strategy
+    let events = feed(&mut core, 0, false);
+    assert!(!events.iter().any(|event| matches!(event, CoreEvent::Send(Frame::Ack(_)))));
+    let events = feed(&mut core, 1, true);
+    let acks: Vec<_> = events.iter().filter_map(|event| match event {
+        CoreEvent::Send(Frame::Ack(ack)) if !ack.skipped => Some((ack.sequence, ack.cumulative, ack.ok)),
+        _ => None,
+    }).collect();
+    assert_eq!(acks, vec![(1, false, true)], "RX answers a flagged frame once");
+}
+
+#[test]
+fn reliable_timeout_does_not_release_through_the_watermark() {
+    let mut config = Config::new(2);
+    config.strategy = ObservabilityStrategy::Hybrid;
+    config.retry_enabled = true;
+    config.reliable = true;
+    config.hybrid_ack_interval = 1;
+    let mut core = TestCore::new(config).unwrap();
+    assert_eq!(cumulative_seqs(&feed(&mut core, 0, false)), vec![0]);
+    assert_eq!(cumulative_seqs(&feed(&mut core, 1, false)), vec![1]);
+    let events = feed(&mut core, 3, false);
+    assert_eq!(skipped_count(&events), 1, "hole at 2 reported on detection");
+    let timeout_ns = config.reorder_timeout_us as u64 * 1_000;
+    for at in [timeout_ns, timeout_ns * 2] {
+        core.poll(at).unwrap();
+        let events = drain(&mut core);
+        for seq in cumulative_seqs(&events) {
+            assert!(seq < 2, "reliable watermark reached the unresolved hole");
+        }
+    }
+    let events = feed(&mut core, 2, true);
+    assert!(cumulative_seqs(&events).iter().all(|seq| *seq >= 2));
+    assert!(cumulative_seqs(&events).contains(&3), "recovery releases the watermark");
+}
+
+fn ack_frame(receiver: u16, sequence: u16, cumulative: bool) -> Frame<'static> {
+    Frame::Ack(AckFrame {
+        receiver,
+        origin: 1,
+        sequence,
+        ok: true,
+        late: false,
+        skipped: false,
+        cumulative,
+        time_misalign: true,
+        has_timestamp: false,
+        missed: 0,
+        rx_ns: 0,
+        flow_control: false,
+        free_slots: 0,
+        free_bytes: 0,
+    })
+}
+
+fn ack_with_slots(receiver: u16, sequence: u16, cumulative: bool, slots: u16) -> Frame<'static> {
+    Frame::Ack(AckFrame {
+        flow_control: true,
+        free_slots: slots,
+        free_bytes: 1000,
+        ..match ack_frame(receiver, sequence, cumulative) {
+            Frame::Ack(ack) => ack,
+            _ => unreachable!(),
+        }
+    })
+}
+
+#[test]
+fn flow_control_advertises_and_clamps_reliable_queueing() {
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Hybrid;
+    config.retry_enabled = true;
+    config.reliable = true;
+    config.retry_window = 64;
+    config.queue_capacity = 64;
+    config.hybrid_ack_interval = 8;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"a", 0).unwrap();
+    core.queue_message(b"b", 0).unwrap();
+    let mut out = [Frame::default(); 4];
+    core.flush(&mut out).unwrap();
+    // Receiver advertises 2 free slots and has received through sequence 0.
+    core.receive_frame(ack_with_slots(2, 0, true, 2), 0).unwrap();
+    drain(&mut core);
+    // One more frame fits (outstanding 1 of 2); the next must be refused.
+    core.queue_message(b"c", 0).unwrap();
+    assert!(core.queue_message(b"d", 0).is_err());
+    // Receiver drains through sequence 2 (outstanding 0) without new headroom.
+    core.receive_frame(ack_with_slots(2, 2, true, 2), 0).unwrap();
+    drain(&mut core);
+    core.queue_message(b"d", 0).unwrap();
+    let _ = core.flush(&mut out);
+    let _ = core.observability_stats();
+}
+
+#[test]
+fn flow_control_ignored_without_advertisement_or_reliability() {
+    // Reliable sender, receiver never advertises: no clamp within the window.
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Hybrid;
+    config.retry_enabled = true;
+    config.reliable = true;
+    config.retry_window = 64;
+    config.queue_capacity = 64;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"a", 0).unwrap();
+    let mut out = [Frame::default(); 2];
+    core.flush(&mut out).unwrap();
+    core.receive_frame(ack_frame(2, 0, true), 0).unwrap();
+    drain(&mut core);
+    for payload in [b"b", b"c", b"d"] {
+        core.queue_message(payload, 0).unwrap();
+    }
+
+    // Non-reliable sender ignores advertisements entirely.
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Tx;
+    config.retry_enabled = true;
+    config.retry_window = 64;
+    config.queue_capacity = 64;
+    let mut core = TestCore::new(config).unwrap();
+    core.queue_message(b"a", 0).unwrap();
+    core.flush(&mut out).unwrap();
+    core.receive_frame(ack_with_slots(2, 0, false, 0), 0).unwrap();
+    drain(&mut core);
+    for payload in [b"b", b"c", b"d"] {
+        core.queue_message(payload, 0).unwrap();
+    }
+}
+
+#[test]
+fn flow_control_block_codec_roundtrip_and_length_rules() {
+    use carrot_core::codec::decode_frame;
+    let base = match ack_frame(2, 7, false) { Frame::Ack(ack) => ack, _ => unreachable!() };
+
+    let encoded = encode_bytes(&Frame::Ack(base));
+    assert_eq!(encoded.len(), 8);
+    assert!(decode_frame(&encoded).is_ok());
+
+    let mut ts_only = base;
+    ts_only.has_timestamp = true;
+    let encoded = encode_bytes(&Frame::Ack(ts_only));
+    assert_eq!(encoded.len(), 16);
+    assert!(decode_frame(&encoded).is_ok());
+
+    let mut fc_only = base;
+    fc_only.flow_control = true;
+    fc_only.free_slots = 3;
+    fc_only.free_bytes = 65535;
+    let encoded = encode_bytes(&Frame::Ack(fc_only));
+    assert_eq!(encoded.len(), 12);
+    let (decoded, _) = decode_frame(&encoded).unwrap();
+    let Frame::Ack(ack) = decoded else { unreachable!() };
+    assert_eq!((ack.free_slots, ack.free_bytes), (3, 65535));
+
+    let mut full = fc_only;
+    full.has_timestamp = true;
+    let encoded = encode_bytes(&Frame::Ack(full));
+    assert_eq!(encoded.len(), 20);
+    let (decoded, _) = decode_frame(&encoded).unwrap();
+    let Frame::Ack(ack) = decoded else { unreachable!() };
+    assert!(ack.has_timestamp && ack.flow_control);
+
+    // Flag/length disagreement must be rejected.
+    let truncated = &encoded[..16];
+    assert!(decode_frame(truncated).is_err());
+    let mut no_fc_block = encode_bytes(&Frame::Ack(fc_only));
+    no_fc_block.truncate(11); // flag set, block incomplete
+    assert!(decode_frame(&no_fc_block).is_err());
 }

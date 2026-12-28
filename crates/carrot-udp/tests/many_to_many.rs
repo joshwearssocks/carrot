@@ -13,6 +13,7 @@ fn frame<'a>(sender: u16, payload: &'a [u8]) -> Frame<'a> {
         retry_ordinal: 0,
         rollover: false,
         time_misalign: false,
+        request_ack: false,
         payload,
         crc: crc16_ccitt_false(payload),
         origin_ns: 0,
