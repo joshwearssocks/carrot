@@ -92,6 +92,13 @@ struct CommonArgs {
         help = "Retry window frames; 0 = auto from arena"
     )]
     retry_window: usize,
+
+    #[arg(
+        long,
+        default_value_t = 25_000,
+        help = "Minimum interval between retransmission passes; bounds retry-burst traffic"
+    )]
+    retry_period_us: u32,
     #[arg(long, help = "Final summary as JSON on stdout")]
     json: bool,
 }
@@ -201,7 +208,10 @@ fn open_session(common: &CommonArgs, id_default: u16) -> Result<Session, Outcome
     // the receiver can always absorb a full window of out-of-order frames
     // without declare-and-advance ever being reached for in-window data.
     let mut window = if common.retry_window == 0 {
-        1024
+        // 512 frames retransmitted once per retry period (~25 ms) bounds
+        // the worst-case retry burst near a wired receiver's practical
+        // drain capacity, so congestion collapses stay recoverable.
+        512
     } else {
         common.retry_window
     };
@@ -259,6 +269,7 @@ fn open_session(common: &CommonArgs, id_default: u16) -> Result<Session, Outcome
     config.max_frame_size = max_frame;
     config.queue_capacity = CORE_QUEUE_CAPACITY;
     config.retry_window = window;
+    config.retry_period_us = common.retry_period_us;
     // Reliable no-hole guarantee: the receiver must absorb the sender's
     // entire in-flight window in reorder storage. A receiver declares and
     // advances past holes beyond its reorder window (core 7.1), so the
@@ -310,7 +321,7 @@ impl Session {
         }
         let deadline = Instant::now() + Duration::from_secs(REPLY_DRAIN_SECS);
         while self.core.queued_len() > 0 || self.core.retry_len() > 0 {
-            if service(self, &mut |_payload| {}).is_err() {
+            if service(self, &mut |_payload| {}, &mut ControlGate::None).is_err() {
                 break;
             }
             if Instant::now() >= deadline {
@@ -320,6 +331,26 @@ impl Session {
             std::thread::sleep(Duration::from_micros(200));
         }
         Outcome::Ok
+    }
+}
+
+/// Rate gate applied to outgoing `Send` events. The sender role gates
+/// every DATA frame (originals and retransmissions) through the pacer so
+/// that congestion is bounded by the total offered rate, not just fresh
+/// data; the receiver sends everything immediately.
+#[derive(Default)]
+enum ControlGate<'a> {
+    /// Receiver role: everything goes out immediately.
+    #[default]
+    None,
+    Pacer(&'a mut Pacer),
+}
+
+fn gate_keeps(gate: &mut ControlGate<'_>, frame: &Frame) -> bool {
+    let is_data = matches!(frame, Frame::Data(_));
+    match gate {
+        ControlGate::None => true,
+        ControlGate::Pacer(pacer) => !is_data || pacer.admits(Instant::now()),
     }
 }
 
@@ -335,6 +366,124 @@ struct Signals {
 /// events (`on_payload` sees every delivered DATA payload), and send all
 /// queued control and data frames. Events are drained after every datagram
 /// so that ACK bursts cannot overflow the core event queue.
+/// Application-level sender pacer with loss-adaptive rate control.
+///
+/// Reliable Carrot recovery absorbs isolated loss but cannot absorb a
+/// sustained kernel-buffer overflow: an unpaced burst past the receiver's
+/// socket capacity turns retries into permanent congestion and throughput
+/// collapses. The pacer therefore behaves like TCP at a coarse grain:
+/// exponential ramp while no retransmissions are observed, then
+/// multiplicative decrease when the retry share of acknowledged frames
+/// crosses a threshold, and gentle additive-in-spirit increase afterwards.
+/// `--rate-megabits-per-sec` acts as a ceiling (and the initial rate,
+/// preserving a fixed, well-provisioned link's previous behavior).
+struct Pacer {
+    interval: Duration,
+    ceil: Duration,
+    floor: Duration,
+    seen_retry: bool,
+    last_adjust: Instant,
+    last_acked: u64,
+    last_retried: u64,
+    next_send: Instant,
+    /// DATA frames withheld by `admits` since construction. The core counts
+    /// a retry attempt when it generates the event; frames the gate withholds
+    /// must not be charged to the loss ratio or the pacer backs off against
+    /// its own pacing.
+    gate_drops: u64,
+}
+
+impl Pacer {
+    fn new(chunk_payload: usize, rate_megabits_per_sec: f64) -> Self {
+        let interval_for =
+            |mbps: f64| Duration::from_secs_f64(chunk_payload as f64 * 8.0 / (mbps * 1e6));
+        let ceil = if rate_megabits_per_sec > 0.0 {
+            interval_for(rate_megabits_per_sec.max(1.0))
+        } else {
+            interval_for(950.0)
+        };
+        let floor = interval_for(1.0);
+        // Ramp from 25 Mbps so even a lost first datagram does not start
+        // with a full-rate burst; reach gigabit within ~500 ms.
+        let start = if rate_megabits_per_sec > 0.0 {
+            ceil
+        } else {
+            interval_for(25.0)
+        };
+        Self {
+            interval: start,
+            ceil,
+            floor,
+            seen_retry: false,
+            last_adjust: Instant::now(),
+            last_acked: 0,
+            last_retried: 0,
+            next_send: Instant::now(),
+            gate_drops: 0,
+        }
+    }
+
+    fn interval(&self) -> Duration {
+        self.interval
+    }
+
+    /// True if a DATA frame (original or retransmission) may go out now;
+    /// advances the pacer deadline. Retransmissions are regenerated by the
+    /// core every retry period while unacknowledged, so skipping a gated
+    /// retransmission costs nothing but queueing it for the next pass.
+    fn admits(&mut self, now: Instant) -> bool {
+        if now < self.next_send {
+            self.gate_drops += 1;
+            return false;
+        }
+        self.next_send = now + self.interval;
+        true
+    }
+
+    fn observe(&mut self, acked: u64, retried: u64) {
+        // `retried` is the core's generated-attempt counter; subtract the
+        // frames this pacer withheld so only genuinely transmitted retries
+        // inform congestion.
+        let retried = retried.saturating_sub(self.gate_drops);
+        if self.last_adjust.elapsed() < Duration::from_millis(100) {
+            return;
+        }
+        self.last_adjust = Instant::now();
+        let acked_delta = acked.saturating_sub(self.last_acked);
+        let retry_delta = retried.saturating_sub(self.last_retried);
+        self.last_acked = acked;
+        self.last_retried = retried;
+        if retry_delta > 0 {
+            self.seen_retry = true;
+        }
+        // Decrease: retries are a meaningful share of forward progress.
+        if retry_delta >= 4 && retry_delta >= acked_delta.max(1) / 100 {
+            // When retransmissions dominate delivered progress the channel
+            // is in sustained loss; drop hard instead of nibbling.
+            let factor = if retry_delta >= acked_delta {
+                4.0
+            } else {
+                4.0 / 3.0
+            };
+            let slower = self.interval.mul_f64(factor);
+            self.interval = slower.clamp(self.ceil, self.floor);
+            return;
+        }
+        // Increase only when the channel is clean.
+        if retry_delta == 0 && acked_delta > 0 {
+            if !self.seen_retry {
+                // Slow start: exponential ramp to the ceiling.
+                let faster = self.interval.div_f64(2.0);
+                self.interval = faster.clamp(self.ceil, self.floor);
+            } else {
+                // Congestion avoidance: gentle proportional ramp.
+                let faster = self.interval.div_f64(1.15);
+                self.interval = faster.clamp(self.ceil, self.floor);
+            }
+        }
+    }
+}
+
 /// Send control frames (ACKs, discovery, NACKs) tolerantly: on a saturated
 /// socket back off briefly and, if still blocked, drop them. All control
 /// traffic is regenerated (duplicates re-ACK, periodic announcements, gap
@@ -356,7 +505,11 @@ fn send_control(
     Ok(())
 }
 
-fn service(session: &mut Session, on_payload: &mut dyn FnMut(&[u8])) -> Result<Signals, String> {
+fn service(
+    session: &mut Session,
+    on_payload: &mut dyn FnMut(&[u8]),
+    gate: &mut ControlGate<'_>,
+) -> Result<Signals, String> {
     let mut signals = Signals::default();
     let Session {
         transport,
@@ -372,12 +525,16 @@ fn service(session: &mut Session, on_payload: &mut dyn FnMut(&[u8])) -> Result<S
         out_wire: &mut [u8],
         on_payload: &mut dyn FnMut(&[u8]),
         signals: &mut Signals,
+        gate: &mut ControlGate<'_>,
     ) -> Result<(), String> {
         let mut control = [Frame::default(); 64];
         let mut control_len = 0usize;
         while let Some(event) = core.poll_event() {
             match event {
                 CoreEvent::Send(frame) => {
+                    if !gate_keeps(gate, &frame) {
+                        continue;
+                    }
                     if control_len == control.len() {
                         send_control(transport, &control[..control_len], out_wire)?;
                         control_len = 0;
@@ -454,7 +611,14 @@ fn service(session: &mut Session, on_payload: &mut dyn FnMut(&[u8])) -> Result<S
             }
         }
         // Drain immediately: one datagram can produce dozens of ACK events.
-        drain_events(core, transport, out_wire, on_payload, &mut signals)?;
+        drain_events(
+            core,
+            transport,
+            out_wire,
+            on_payload,
+            &mut signals,
+            gate,
+        )?;
     }
     // `retry_due` can emit one `Send` event per due entry in a single pass;
     // if that overflows the core event queue, drain and re-run the timer.
@@ -463,7 +627,7 @@ fn service(session: &mut Session, on_payload: &mut dyn FnMut(&[u8])) -> Result<S
     loop {
         match core.poll(unix_ns()) {
             Err(carrot_core::core::CoreError::EventQueueFull) => {
-                drain_events(core, transport, out_wire, on_payload, &mut signals)?;
+                drain_events(core, transport, out_wire, on_payload, &mut signals, gate)?;
             }
             result => {
                 result.map_err(|error| error.to_string())?;
@@ -471,7 +635,7 @@ fn service(session: &mut Session, on_payload: &mut dyn FnMut(&[u8])) -> Result<S
             }
         }
     }
-    drain_events(core, transport, out_wire, on_payload, &mut signals)?;
+    drain_events(core, transport, out_wire, on_payload, &mut signals, gate)?;
     let mut batch = [Frame::default(); 256];
     let mut block_spins = 0usize;
     loop {
@@ -667,13 +831,7 @@ fn run_send(args: &SendArgs) -> i32 {
     let started = Instant::now();
     let mut phase = SenderPhase::Announce;
     let mut waiting_ok_since = None::<Instant>;
-    let rate_interval = if args.common.rate_megabits_per_sec > 0.0 {
-        Some(Duration::from_secs_f64(
-            chunk_payload as f64 * 8.0 / (args.common.rate_megabits_per_sec * 1e6),
-        ))
-    } else {
-        None
-    };
+    let mut pacer = Pacer::new(chunk_payload, args.common.rate_megabits_per_sec);
     let mut next_send = Instant::now();
     let mut reader = std::io::BufReader::new(file);
     let mut scratch = vec![0u8; chunk_payload];
@@ -698,7 +856,7 @@ fn run_send(args: &SendArgs) -> i32 {
                 }
             }
         };
-        let signals = match service(&mut session, &mut handler) {
+        let signals = match service(&mut session, &mut handler, &mut ControlGate::Pacer(&mut pacer)) {
             Ok(signals) => signals,
             Err(error) => {
                 eprintln!("carrot-sync: {error}");
@@ -718,6 +876,10 @@ fn run_send(args: &SendArgs) -> i32 {
         };
         session.pool.release_unused(&session.core);
         session.wire_pool.release_unused(&session.core);
+        {
+            let stats = session.core.observability_stats();
+            pacer.observe(stats.ack_received, stats.retries_sent);
+        }
 
         if signals.receiver_liveness
             && !matches!(phase, SenderPhase::Announce)
@@ -759,11 +921,12 @@ fn run_send(args: &SendArgs) -> i32 {
                     if queued_full || window_full {
                         break;
                     }
-                    if let Some(interval) = rate_interval {
-                        if Instant::now() < next_send {
+                    {
+                        let now = Instant::now();
+                        if now < next_send {
                             break;
                         }
-                        next_send += interval;
+                        next_send += pacer.interval();
                     }
                     let (_index, slot) = match session.pool.alloc() {
                         Ok(slot) => slot,
@@ -925,6 +1088,12 @@ fn run_recv(args: &RecvArgs) -> i32 {
     let started = Instant::now();
     let mut active: Option<Active> = None;
     let mut progress: Option<Progress> = None;
+    // END handling and diagnostics span loop iterations: the verdict waits
+    // for late retransmissions after FT_END until the file is complete or
+    // the grace period expires.
+    let mut pending_end: Option<codec::End> = None;
+    let mut end_deadline: Option<Instant> = None;
+    let mut last_trace = Instant::now();
     let outcome;
 
     loop {
@@ -933,8 +1102,6 @@ fn run_recv(args: &RecvArgs) -> i32 {
         let mut open_request: Option<(u64, String, u64, u32, u8)> = None;
         let mut refuse: Option<(u64, FailReason)> = None;
         let mut verdict: Option<(u64, bool, FailReason)> = None; // (id, ok, reason)
-        let mut pending_end: Option<codec::End> = None;
-        let mut end_deadline: Option<Instant> = None;
 
         let mut handler = |payload: &[u8]| {
             let decoded = match codec::decode(payload) {
@@ -1003,7 +1170,7 @@ fn run_recv(args: &RecvArgs) -> i32 {
                 Message::Ok { .. } | Message::Fail { .. } => {}
             }
         };
-        let signals = match service(&mut session, &mut handler) {
+        let signals = match service(&mut session, &mut handler, &mut ControlGate::None) {
             Ok(signals) => signals,
             Err(error) => {
                 eprintln!("carrot-sync: {error}");
@@ -1013,6 +1180,19 @@ fn run_recv(args: &RecvArgs) -> i32 {
         };
         session.pool.release_unused(&session.core);
         session.wire_pool.release_unused(&session.core);
+        if std::env::var_os("SYNC_TRACE").is_some()
+            && last_trace.elapsed() >= Duration::from_secs(1)
+        {
+            eprintln!(
+                "TRACE wire_in={} wire_free={} pool_in={} retry_len={} queue_len={}",
+                session.wire_pool.in_use(),
+                session.wire_pool.free_len(),
+                session.pool.in_use(),
+                session.core.retry_len(),
+                session.core.queued_len(),
+            );
+            last_trace = Instant::now();
+        }
         // `ReceiverLiveness` is deliberately not consulted here: it tracks
         // feedback providers, and a data-only sender that announced
         // `ID_ESTABLISHED` joins the set without providing further

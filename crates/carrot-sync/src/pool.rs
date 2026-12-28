@@ -47,6 +47,10 @@ impl SlotPool {
         self.slot_count
     }
 
+    pub fn free_len(&self) -> usize {
+        self.free.len()
+    }
+
     pub fn in_use(&self) -> usize {
         self.slot_count - self.free.len()
     }
@@ -80,6 +84,20 @@ impl SlotPool {
         &mut self,
         core: &Core<'a, MAX_FRAMES, MAX_ORIGINS, MAX_DELIVERED, REASSEMBLY_SIZE, MAX_EVENTS>,
     ) {
+        // Snapshot the core's referenced ranges once (O in-flight frames),
+        // then decide each slot with a binary search instead of a per-slot
+        // scan of the whole core state. Without this, buffer release is
+        // O(active slots x in-flight frames) per pump and collapses
+        // throughput once the retry window is full.
+        let mut ranges: Vec<(usize, usize)> = Vec::new();
+        core.for_each_payload(&mut |payload| {
+            if payload.is_empty() {
+                return;
+            }
+            let start = payload.as_ptr() as usize;
+            ranges.push((start, start + payload.len()));
+        });
+        ranges.sort_unstable();
         let mut still_active = Vec::with_capacity(self.active.len());
         for index in self.active.drain(..) {
             let slot: &[u8] = unsafe {
@@ -88,7 +106,14 @@ impl SlotPool {
                     self.slot_size,
                 )
             };
-            if self.in_use[index] && !core.payload_in_use(slot) {
+            let start = slot.as_ptr() as usize;
+            let end = start + slot.len();
+            // Every core-referenced payload is a sub-slice of exactly one
+            // pool slot, so a range touches this slot iff its start address
+            // lies inside the slot.
+            let at = ranges.partition_point(|(range_start, _)| *range_start < start);
+            let referenced = at < ranges.len() && ranges[at].0 < end;
+            if self.in_use[index] && !referenced {
                 self.in_use[index] = false;
                 self.free.push(index);
             } else {

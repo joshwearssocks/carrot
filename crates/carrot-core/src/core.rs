@@ -391,33 +391,60 @@ impl<
         }
         let start = payload.as_ptr() as usize;
         let end = start.saturating_add(payload.len());
-        let overlaps = |candidate: &[u8]| {
-            if candidate.is_empty() {
-                return false;
+        let mut found = false;
+        self.for_each_payload(&mut |candidate| {
+            if candidate.is_empty() || found {
+                return;
             }
             let candidate_start = candidate.as_ptr() as usize;
             let candidate_end = candidate_start.saturating_add(candidate.len());
-            start < candidate_end && candidate_start < end
-        };
-        let frame_in_use = |frame: &Frame<'_>| match frame {
-            Frame::Data(data) => overlaps(data.payload),
-            _ => false,
-        };
-        self.queue.iter().flatten().any(&frame_in_use)
-            || self
-                .retry
-                .iter()
-                .flatten()
-                .any(|entry| frame_in_use(&entry.frame))
-            || self
-                .receivers
-                .iter()
-                .any(|state| state.pending.iter().flatten().any(&frame_in_use))
-            || self.events.iter().flatten().any(|event| match event {
-                CoreEvent::Send(frame) => frame_in_use(frame),
-                CoreEvent::Delivered(message) => overlaps(message.payload),
-                _ => false,
-            })
+            if start < candidate_end && candidate_start < end {
+                found = true;
+            }
+        });
+        found
+    }
+
+    /// Visit every payload slice the core currently retains a reference to
+    /// (send queue, retry buffer, reorder pending, and queued events). This
+    /// is the O(frames) primitive buffer owners use to build an in-use
+    /// snapshot; `payload_in_use` is the single-slice convenience query on
+    /// top of it.
+    pub fn for_each_payload(&self, visit: &mut dyn FnMut(&[u8])) {
+        fn frame_payload<'a>(frame: &Frame<'a>) -> Option<&'a [u8]> {
+            match frame {
+                Frame::Data(data) => Some(data.payload),
+                _ => None,
+            }
+        }
+        for frame in self.queue.iter().flatten() {
+            if let Some(payload) = frame_payload(frame) {
+                visit(payload);
+            }
+        }
+        for entry in self.retry.iter().flatten() {
+            if let Some(payload) = frame_payload(&entry.frame) {
+                visit(payload);
+            }
+        }
+        for state in self.receivers.iter() {
+            for frame in state.pending.iter().flatten() {
+                if let Some(payload) = frame_payload(frame) {
+                    visit(payload);
+                }
+            }
+        }
+        for event in self.events.iter().flatten() {
+            match event {
+                CoreEvent::Send(frame) => {
+                    if let Some(payload) = frame_payload(frame) {
+                        visit(payload);
+                    }
+                }
+                CoreEvent::Delivered(message) => visit(message.payload),
+                _ => {}
+            }
+        }
     }
 
     /// General configuration update. Participant-ID changes are rejected here:
