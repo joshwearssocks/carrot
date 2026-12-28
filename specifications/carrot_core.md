@@ -145,6 +145,7 @@ The payload length is the exact number of payload bytes following the 24-byte da
 | `RETRY_WINDOW` | `u16` frames | `8` | Maximum number of unacknowledged frames retained by a sender. In RX retry mode this is a bounded, best-effort retransmission cache; oldest entries are evicted when full. |
 | `REORDER_WINDOW` | `u16` frames | `8` | Maximum sequence span buffered by a receiver before a gap is declared. |
 | `REORDER_TIMEOUT` | `u32` microseconds | `50_000` us (50 ms) | Time allowed for out-of-order frames and retries before a gap is considered permanent. |
+| `FLOW_CONTROL_ADVERTISE` | `bool` | `false` | Receiver appends the flow-control block (6.1) to every acknowledgement it emits (6.4). Acted on only by reliable-preset senders. |
 | `MESSAGE_TIMEOUT` | `u32` microseconds | `1_000_000` us (1 s) | Maximum time allowed to complete an incomplete fragmented message. |
 | `DISCOVERY_WINDOW_US` | `u32` microseconds | `1_000_000` us | Dynamic candidate discovery window. |
 | `DISCOVERY_ANNOUNCE_PERIOD_US` | `u32` microseconds | `1_000_000` us | Established announcement period; `0` disables periodic re-announcements. |
@@ -237,7 +238,8 @@ A data frame has a 24-byte header followed by its payload chunk.
 | 1 | `TIME_MISALIGN` | The sender cannot provide a usable synchronized origin timestamp. |
 | 2 | `SEQUENCE_ROLLOVER` | Sticky epoch bit: this instance is past its first sequence epoch (see below). |
 | 3 | `MORE_FRAMES_IN_GROUP` | At least one subsequent chunk belongs to the same message. |
-| 4..7 | Reserved | Must be zero. |
+| 4 | `REQUEST_ACK` | The receiver must acknowledge this frame immediately on acceptance, bypassing strategy batching (see below, 6.3, 7.3). |
+| 5..7 | Reserved | Must be zero. |
 
 **`SEQUENCE_ROLLOVER` is a sticky per-frame epoch bit, not a wrap event flag.** The bit is `0` on every frame of a sender instance's first epoch and `1` on every frame of every subsequent epoch — that is, on all frames once the sequence has wrapped, not only on the wrap frame. Rules:
 
@@ -246,6 +248,8 @@ A data frame has a 24-byte header followed by its payload chunk.
 - Receivers MUST use the bit for session identity per 5.3. A `1 → 0` transition observed on a non-retry frame is definite evidence of a new sender instance. A `1 → 0` bit on a retry frame is not: it is a stale pre-wrap retransmission and follows duplicate/late handling only.
 
 For data frames, `subsequence_number` is the retry ordinal modulo 256. The original frame uses `0`; each retry increments it modulo 256. It is informational and MUST NOT be used for duplicate detection. Duplicate detection is based on the sender, sequence number, and receiver window.
+
+**`REQUEST_ACK` is selective acknowledgement urgency.** A receiver that accepts a data frame with `REQUEST_ACK` set — as a new frame or as a duplicate eligible for release-assist (7.4) — emits its strategy acknowledgement covering that frame without waiting for `HYBRID_ACK_INTERVAL`, teardown flush, or any other batching condition. Acknowledgement emission obeys the same epoch-bit match rule as release-assist: a stale retransmission with a mismatched bit never triggers it. Under the TX strategy the flag changes nothing (frame ACKs are already immediate). Under hybrid the receiver emits the cumulative watermark ACK at once; several flagged frames accepted within one processing pass MAY be covered by a single watermark ACK, and the interval counter resets as if the interval had elapsed. Under the RX strategy the receiver emits a single frame acknowledgement (`RX_OK`) for the flagged frame — an explicit, application-opt-in exception to RX silence; unflagged RX data remains silent and RX still cannot use the reliable preset. `REQUEST_ACK` is preserved unchanged on retransmissions of the frame, so a lost acknowledgement self-heals on the next retry. The queue API accepts it as a per-message option (default false).
 
 ### 5.3 Sequence numbers and session identity
 
@@ -311,7 +315,7 @@ An incomplete assembly is reported when a new message boundary is observed or wh
 
 ### 6.1 Wire layout
 
-An acknowledgement frame has an 8-byte base header and an optional 8-byte receive timestamp.
+An acknowledgement frame has an 8-byte base header, an optional 8-byte receive timestamp, and an optional 4-byte flow-control block. Options are appended in fixed order (timestamp, then flow control); when `RX_TIMESTAMP_PRESENT` is clear, the flow-control block begins at byte offset 8.
 
 | Byte offset | Size | Field |
 | ---------- | ---- | ----- |
@@ -321,8 +325,10 @@ An acknowledgement frame has an 8-byte base header and an optional 8-byte receiv
 | 6 | 1 | `ack_flags` |
 | 7 | 1 | `subsequence_number` |
 | 8 | 8 | Optional RX ingress receive timestamp, nanoseconds since Unix epoch |
+| 16 | 2 | Optional free reorder slots, present with `FLOW_CONTROL_PRESENT` after the timestamp |
+| 18 | 2 | Optional free reassembly bytes in 256-byte units (saturating), same presence condition |
 
-The explicit timestamp-presence flag is `RX_TIMESTAMP_PRESENT`. If it is set, the frame length MUST be 16 bytes. If it is clear, the frame length MUST be 8 bytes. `LATENCY_METRICS=true` causes compliant senders to set this flag and include the timestamp.
+The presence flags are `RX_TIMESTAMP_PRESENT` and `FLOW_CONTROL_PRESENT`. The frame length MUST be exactly `8 + 8×RX_TIMESTAMP_PRESENT + 4×FLOW_CONTROL_PRESENT` bytes — 8, 12, 16, or 20. Any other length is a frame parse error (event code 14). `LATENCY_METRICS=true` causes compliant senders to set this flag and include the timestamp.
 
 ### 6.2 Acknowledgement flags
 
@@ -334,7 +340,8 @@ The explicit timestamp-presence flag is `RX_TIMESTAMP_PRESENT`. If it is set, th
 | 3 | `TIME_MISALIGN` | The receiver cannot validate timing or latency information. |
 | 4 | `RX_TIMESTAMP_PRESENT` | The optional receive timestamp is present. |
 | 5 | `ACK_CUMULATIVE` | The acknowledgement covers all frames through `origin_sequence_number`. |
-| 6..7 | Reserved | Must be zero. |
+| 6 | `FLOW_CONTROL_PRESENT` | The optional flow-control block is present (6.1, 6.4). |
+| 7 | Reserved | Must be zero. This is the last unassigned acknowledgement flag bit; future ACK options require a layout change. |
 
 ### 6.3 Acknowledgement semantics
 
@@ -356,6 +363,14 @@ There are three kinds of acknowledgement/loss report:
    - If a gap contains more than 255 missing frames, the receiver sends multiple loss reports, each describing the next consecutive range.
    - `RX_OK` is not set on a loss report.
 
+### 6.4 Receiver flow control advertisement
+
+The flow-control block carries the receiving core's instantaneous capacity, measured at the moment the acknowledgement's coverage was computed: free reorder slots (frames still bufferable ahead of the receiver's position) and free reassembly bytes in 256-byte units, saturating. The block MAY appear on any acknowledgement kind, including loss reports; a sender refreshes its view of that receiver from the most recent acknowledgement carrying the block. Interpretation is **atomic with coverage**: the headroom is valid as of the acknowledgement's watermark/coverage point, and sender clamps count frames unacknowledged beyond that point.
+
+Only the reliable preset (7.5) acts on advertisements. A sender clamps unacknowledged outstanding frames toward the tracked set to the minimum advertised free slots across tracked receivers that advertise, and outstanding unacknowledged payload bytes to the minimum advertised byte headroom. A receiver that never advertises (RX strategy, a pre-revision implementation, or `FLOW_CONTROL_ADVERTISE=false`) is treated as unconstrained within configured windows; no version negotiation is required. Senders MUST NOT act on flow control outside the reliable preset.
+
+**Zero-headroom probe.** When release is blocked and the blocking tracked receivers advertise zero (or no) headroom, the sender MAY periodically queue a small frame with `REQUEST_ACK` to solicit a fresh acknowledgement carrying current headroom — the analogue of TCP's zero-window probe. Receiver liveness rules (7.6) bound how long a sender waits on a silent receiver.
+
 The acknowledging receiver's participant ID is in the first word. The data sender's participant ID is in the origin participant ID field. On a many-to-many transport, other nodes MAY observe these frames, but only the origin participant identified by `origin_participant_id` processes an acknowledgement or loss report. Other participants MUST ignore it for recovery purposes. The transport profile may steer acknowledgement/loss frames point-to-point (unicast feedback); this requires no wire-format change because acknowledgement frames are already addressed by participant ID.
 
 Acknowledgement frames are best-effort at the Carrot layer. In TX/hybrid retry mode their loss is handled by retry timers and subsequent loss reports; RX retry uses subsequent loss reports only and never timer-only retransmission. Carrot does not acknowledge acknowledgements.
@@ -366,11 +381,11 @@ Observability, retry, and reliability are separate axes. The following matrix is
 
 | Observability mode | Receiver feedback | Sender behavior with `RETRY_ENABLED` | Window/pool behavior |
 | ---- | ---- | ---- | ---- |
-| RX | Gap/NACK reports for declared gaps only (7.1), many-to-many on the channel, unaccounted; no positive data ACK | Retransmit only entries requested by a NACK when retry is enabled; never retransmit merely because a timer expired | Best-effort bounded retry cache; evict oldest entries when full and count `retry_evicted`. RX cannot use the reliable preset. |
-| TX | Positive ACK for every valid received data frame, plus gap/NACK reports for declared gaps; per-receiver release accounting (7.6) | Retransmit on NACK or after `RETRY_PERIOD` without ACK only when retry is enabled, paced per 7.4 | Non-reliable retry uses the bounded retry budget and explicit exhaustion handling. Reliable mode retries until every tracked receiver acknowledges and applies backpressure. |
-| Hybrid | Periodic cumulative ACKs, final-chunk/teardown ACKs, plus gap/NACK reports for declared gaps; per-receiver release accounting (7.6) | Retransmit on NACK or after `RETRY_PERIOD` without cumulative/frame ACK only when retry is enabled, paced per 7.4 | Same retry and reliable rules as TX. |
+| RX | Gap/NACK reports for detected and declared gaps (7.1) under the RX holdoff, many-to-many on the channel, unaccounted; no positive data ACK except for `REQUEST_ACK`-flagged frames (5.2) | Retransmit only entries requested by a NACK when retry is enabled; never retransmit merely because a timer expired | Best-effort bounded retry cache; evict oldest entries when full and count `retry_evicted`. RX cannot use the reliable preset. |
+| TX | Positive ACK for every valid received data frame, plus gap/NACK reports for detected and declared gaps; per-receiver release accounting (7.6) | Retransmit on NACK or after `RETRY_PERIOD` without ACK only when retry is enabled, paced per 7.4 | Non-reliable retry uses the bounded retry budget and explicit exhaustion handling. Reliable mode retries until every tracked receiver acknowledges and applies backpressure. |
+| Hybrid | Periodic cumulative ACKs, final-chunk/teardown ACKs, immediate ACKs for `REQUEST_ACK`-flagged frames (5.2), plus gap/NACK reports for detected and declared gaps; per-receiver release accounting (7.6) | Retransmit on NACK or after `RETRY_PERIOD` without cumulative/frame ACK only when retry is enabled, paced per 7.4 | Same retry and reliable rules as TX. |
 
-An observability mode alone never causes a retransmission. ACK and NACK reports are observability feedback in every mode and are emitted for declared DATA-sequence gaps regardless of whether retry is enabled. Retry controls only whether the sender acts on a NACK or schedules timer-driven retransmission. A NACK reports an observed DATA gap, not a missing ACK: if DATA was received but its ACK was lost, no NACK is generated for that ACK loss. Conversely, enabling retry does not turn RX into TX: RX still has no positive data ACK and therefore cannot provide the ACK-driven release/backpressure guarantees of the reliable preset.
+An observability mode alone never causes a retransmission. ACK and NACK reports are observability feedback in every mode and are emitted for detected and declared DATA-sequence gaps regardless of whether retry is enabled. Retry controls only whether the sender acts on a NACK or schedules timer-driven retransmission. A NACK reports an observed DATA gap, not a missing ACK: if DATA was received but its ACK was lost, no NACK is generated for that ACK loss. Conversely, enabling retry does not turn RX into TX: RX feedback remains untracked — no receiver tracking set, no per-receiver watermarks (7.6) — and the single unaccounted ACKs of `REQUEST_ACK`-flagged frames (5.2) do not change that, so RX cannot provide the ACK-driven release/backpressure guarantees of the reliable preset.
 
 **Group semantics are explicit.** RX/NACK is the many-to-many model: reports and retransmissions are visible to the group, duplicates are free, and no delivery or recovery promise is made beyond observability. TX/hybrid reliability is per-receiver accounting over a shared channel (7.6): the release rule, not retransmission addressing, provides correctness. A sender using unicast feedback (transport profile) MAY unicast a retransmission to only the requesting receivers or resend to the group; both are conforming because retention is decided by the per-receiver watermarks.
 
@@ -386,9 +401,11 @@ For each sender, a receiver maintains:
 - Optional fragmented-message assembly state.
 - RX ingress metrics.
 
-A higher sequence number is initially treated as potentially out of order. A gap is **declared** when the reorder window overflows or when `REORDER_TIMEOUT` expires without the missing frames arriving (evaluated in `poll(now)`, 4.3). Benign in-window reordering is silent: no gap event, no loss report. A declared gap produces one loss report under every strategy (regardless of whether retry is enabled), and an unresolved declared range MAY be re-reported at most once per `REORDER_TIMEOUT`; a pending re-report is cancelled when a retransmission covering the declared range is received.
+A higher sequence number is initially treated as potentially out of order. A valid data frame arriving with a sequence number ahead of `expected` **detects** the range `[expected, sequence)` — frames not (yet) received. Detection immediately produces one loss report under every strategy (regardless of whether retry is enabled), subject to the reporting bounds below, and does **not** advance `expected`, count a gap metric event, or mark any frame late, abandoned, or delivered. A detected range is resolved silently when the last missing frame of the range arrives; resolution cancels a pending, unfired RX holdoff report and cancels scheduled re-reports.
 
-**Loss-report holdoff (RX strategy only).** A gap declared under the RX strategy delays its loss report by a uniform-random holdoff in `[0, effective_delay_max]`, where
+A gap is **declared** when the reorder window overflows or when `REORDER_TIMEOUT` expires with the range still unresolved (evaluated in `poll(now)`, 4.3). Declaration produces the gap event under every strategy. Reporting bounds are shared across the detected and declared phases of one range: exactly one report, then at most one re-report per `REORDER_TIMEOUT` while unresolved; a detected range that later declares purchases no fresh report beyond that bound. A pending re-report is cancelled when a retransmission covering the declared range is received. Pure in-window reordering — every missing frame arrives before `REORDER_TIMEOUT` — never becomes a declared gap: no gap event, no late counting, no abandonment, and only the single early loss report at detection time.
+
+**Loss-report holdoff (RX strategy only).** A gap detected or declared under the RX strategy delays its loss report by a uniform-random holdoff in `[0, effective_delay_max]`, where
 
 ```text
 effective_delay_max = min(NACK_REPORT_DELAY_US, LATENCY_DEADLINE × NACK_DELAY_DEADLINE_FRACTION / 100)
@@ -399,6 +416,8 @@ The draw is integrator-supplied (4.2). If a retransmission covering the declared
 Any resulting duplicate retries are harmless and are ignored. Gap metric events are coalesced once per declared range; this does not change wire behavior — loss reports are still emitted for every consecutive 255-frame chunk, and receivers must not drop chunks to reduce event-queue pressure.
 
 A missing frame that arrives after the gap was declared as permanent is counted as late and is not delivered as a new frame. If stale policy `ALL` accepts late data, the application MAY receive it as late data, but it MUST NOT be treated as a new sequence number.
+
+**Reliable preset never abandons through the watermark.** Under the reliable preset (7.5), timeout declaration MUST NOT advance `expected` past unresolved holes: the receiver keeps the range reported (re-reporting under the shared bound) and its cumulative ACK watermark stays strictly below the oldest unresolved detected-or-declared position, so no cumulative acknowledgement releases a sender entry for a frame the receiver has not received. The reorder-window **overflow** branch keeps declare-and-advance behavior: it is a capacity condition, and reliable configurations MUST size it out of reach (`REORDER_WINDOW` at least `RETRY_WINDOW` plus the sender's maximum burst ahead of cumulative ACKs).
 
 ### 7.2 TX-side observability
 
@@ -419,9 +438,9 @@ The core exposes an `ObservabilityStats` snapshot containing the strategy, retry
 
 In `HYBRID` mode:
 
-1. A receiver sends a cumulative ACK every `HYBRID_ACK_INTERVAL` newly received frames/chunks from a sender, provided the highest contiguous sequence number has advanced since the previous cumulative ACK.
+1. A receiver sends a cumulative ACK every `HYBRID_ACK_INTERVAL` newly received frames/chunks from a sender, provided the highest contiguous sequence number has advanced since the previous cumulative ACK. A `REQUEST_ACK`-flagged frame (5.2) triggers the cumulative ACK immediately and resets the interval counter.
 2. A receiver sends a cumulative ACK at the final chunk of a fragmented message. Unfragmented messages use the interval rule rather than forcing an ACK on every message; a final cumulative ACK is emitted at teardown for any remaining partial interval.
-3. A receiver sends loss reports for declared gaps regardless of whether retry is enabled, without waiting for the periodic interval. These reports are observability feedback; the sender acts on them for recovery only when retry is enabled.
+3. A receiver sends loss reports for detected and declared gaps (7.1) regardless of whether retry is enabled, without waiting for the periodic interval. These reports are observability feedback; the sender acts on them for recovery only when retry is enabled.
 4. The sender retains a fixed window of at most `RETRY_WINDOW` unacknowledged frames when retry is enabled.
 5. With retry enabled, the sender retries unacknowledged frames after `RETRY_PERIOD`, up to `TOTAL_RETRIES` in non-reliable mode and until ACK in reliable mode.
 6. If the sender window is full during retry, transmission applies backpressure or returns a window-full error; the core MUST NOT silently overwrite an unacknowledged frame. Reliable mode requires the embedding application to wait/poll until an ACK releases space. Hybrid count tracking is active even when retry is disabled; only retransmission-entry retention, the retransmission action, and retry-window enforcement require retry to be enabled.
@@ -485,6 +504,7 @@ The reliable preset is exactly `STRATEGY in {TX, HYBRID} AND RETRY_ENABLED AND R
 
 - retransmission continues until every tracked receiver (7.6) acknowledges each frame; `TOTAL_RETRIES` does not cause exhaustion;
 - a full retry window or caller-provided transmit pool causes backpressure or a window/buffer-full result, never silent overwrite or drop;
+- unacknowledged outstanding frames and payload bytes toward the tracked set are clamped to the minimum advertised receiver headroom where advertised (6.4), and the watermark release rule of 7.1 (reliable preset never abandons through the watermark) applies;
 - the embedding application MAY block and poll for ACKs/loss reports until space is available. The single-threaded core itself does not create threads or sockets;
 - `retry_evicted` is not used for TX/hybrid reliable operation.
 
@@ -766,14 +786,15 @@ A compatible implementation MUST pass tests for:
 3. Data, acknowledgement, and discovery header lengths and reserved-bit handling, including rejection of a discovery frame with reserved bit 4 set and the invariant that receiving any frame never changes clock or clock-synchronization state.
 4. Sequence increment, 16-bit rollover with the sticky epoch bit, retry sequence/epoch-bit reuse, half-space duplicate recognition at the boundary (`expected ± 1`, `expected ± 32767`) across the wrap, and epoch-bit-driven session reset including the K=2 consecutive-run rule and its retry exemption.
 5. Unfragmented and multi-chunk message assembly, including incomplete-message handling and the window-overflow declare-and-advance reset of an in-flight assembly.
-6. RX gap declaration in both branches (window overflow and `REORDER_TIMEOUT` via `poll`), silent in-window reordering, one-report-per-declared-range with the once-per-`REORDER_TIMEOUT` re-report bound, holdoff cancellation by covering retransmission, and loss reports.
+6. RX gap declaration in both branches (window overflow and `REORDER_TIMEOUT` via `poll`), gap reporting on detection (immediate report on forward jump under every strategy), RX holdoff starting at detection with cancellation by covering retransmission or silent resolution, pure reordering never declaring, one-report-per-range with the once-per-`REORDER_TIMEOUT` re-report bound shared across detection and declaration, and loss reports.
 7. TX acknowledgement-driven retries, one-fast-retransmit pacing, `Queued`-entry retry ineligibility, and the retry clock starting at first flush.
-8. Hybrid periodic/cumulative ACKs, hybrid duplicate cumulative ACK at `expected − 1`, gap reports, retry windows, and buffer-full behavior.
-9. Static and dynamic participant ID flows, the exhaustive arbiter response matrix, candidate backoff bounds, presence-event completeness, `change_id` quiescence enforcement, same-ID foreign data conflict reporting with normal frame processing, and conflict callbacks.
-10. Operation without clock synchronization and explicit invalid-latency reporting.
-11. UDP datagram, MTU-derived batching, queued-flush ordering, admission sizing at the reported maximum, per-entry batch isolation (semantic failure continues parsing), and re-batching behavior defined by `ethernet_udp_multicast_spec.md`.
-12. Independent RX NACK-only retry, TX/hybrid timer retries, reliable retry-until-all-tracked-receiver-ACK/backpressure with per-receiver watermark accounting and receiver-liveness events, multi-receiver mid-test join, RX cache eviction, duplicate-ACK release, rejection of unsuccessful ACKs, and sender accounting with non-zero `initial_sequence`.
-13. Per-input-frame atomicity: event-queue overflow aborts the input frame with no committed state and the frame remains recoverable by peer retry.
+8. Hybrid periodic/cumulative ACKs, hybrid duplicate cumulative ACK at `expected − 1`, immediate watermark ACK for `REQUEST_ACK`-flagged frames, RX and TX flagged-frame acknowledgement behavior, gap reports, retry windows, and buffer-full behavior.
+9. Flow-control block: lengths 8/12/16/20 validated against presence flags, per-receiver headroom clamp under the reliable preset only, absent-advertisement treated as unconstrained, and the zero-headroom `REQUEST_ACK` probe.
+10. Static and dynamic participant ID flows, the exhaustive arbiter response matrix, candidate backoff bounds, presence-event completeness, `change_id` quiescence enforcement, same-ID foreign data conflict reporting with normal frame processing, and conflict callbacks.
+11. Operation without clock synchronization and explicit invalid-latency reporting.
+12. UDP datagram, MTU-derived batching, queued-flush ordering, admission sizing at the reported maximum, per-entry batch isolation (semantic failure continues parsing), and re-batching behavior defined by `ethernet_udp_multicast_spec.md`.
+13. Independent RX NACK-only retry, TX/hybrid timer retries, reliable retry-until-all-tracked-receiver-ACK/backpressure with per-receiver watermark accounting and receiver-liveness events, multi-receiver mid-test join, RX cache eviction, duplicate-ACK release, rejection of unsuccessful ACKs, and sender accounting with non-zero `initial_sequence`.
+14. Per-input-frame atomicity: event-queue overflow aborts the input frame with no committed state and the frame remains recoverable by peer retry.
 
 ## 15. Compact frames and future extension
 
