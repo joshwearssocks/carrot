@@ -37,8 +37,8 @@ File-transfer and chat application profiles and implementations remain future wo
 - [Core protocol](specifications/carrot_core.md)
 - [Ethernet/UDP multicast transport](specifications/udp_multicast_transport.md)
 - [Performance benchmarking application](specifications/performance_benchmark_tool.md)
-- [UDP unicast transport profile](specifications/udp_unicast_transport.md) (draft)
-- [File transfer protocol](specifications/file_transfer.md) (draft)
+- [UDP unicast transport profile](specifications/udp_unicast_transport.md) (reviewed; implementation pending)
+- [File transfer tool `carrot-sync`](specifications/file_transfer_tool.md) (reviewed; implementation pending)
 
 ## Open work
 

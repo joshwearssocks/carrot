@@ -1,14 +1,29 @@
 # UDP unicast transport profile (draft)
 
-Status: DRAFT for review. Not yet normative.
+Status: reviewed 2026-02-08; implementation pending.
 
-This profile carries the same datagram and Carrot frame formats as the UDP
-multicast profile (`udp_multicast_transport.md` — sections 4, 5, 9, 10 apply
-verbatim, including `BATCH_MODE` rules, batch-magic diagnostics, and buffer
-reporting) but addresses peers directly instead of a multicast group. It is
-intended for robust point-to-point transfers — reliable unicast feedback is
-already the recovery path of choice there; this profile extends the same
-direct addressing to the whole channel.
+This profile is the multicast profile (`udp_multicast_transport.md`) with
+nothing but the addressing changed: sections 4, 5, 9, and 10 apply verbatim,
+including `BATCH_MODE` rules, batch-magic diagnostics, buffer reporting, MTU
+budgets, and non-blocking semantics. It is intended for robust
+point-to-point transfers — reliable unicast feedback is already the recovery
+path of choice there; this profile extends the same direct addressing to the
+whole channel.
+
+**Interchangeability is normative.** The two profiles MUST be exactly
+interchangeable everywhere except peer addressing configuration:
+
+- The wire is byte-identical. A datagram captured from a unicast channel
+  parses with the multicast profile's decoder and vice versa; one sniffer
+  implementation handles both.
+- The transport API is the same operations with the same semantics
+  (non-blocking receive, frame/batch send, reported maximum Carrot frame
+  size, socket buffer requested-vs-effective reporting). A layered
+  application — core, benchmark, or `carrot-sync` — MUST be able to run
+  over either profile without knowing which one it is on.
+- CLI behavior matches flag-for-flag; the multicast-only options
+  (group address, interface selection) are simply absent, and the unicast
+  profile adds exactly one input: the peer `address:port`.
 
 ## 1. Association
 
@@ -58,11 +73,17 @@ apply its own pacing.
 
 ## 6. Conformance checklist
 
-1. A pair bound with matching ports and peer addresses exchanges batched and
-   unbatched datagrams that decode identically to the multicast profile.
-2. Datagrams from a non-configured address do not reach the core and do not
-   increment Carrot error counters.
-3. `max_carrot_frame_size` and buffer reporting behave as in the multicast
-   profile.
-4. Batch-mode mismatch produces the named diagnostic.
-5. Sending with no peer configured (or an unresolved peer) fails explicitly.
+Every item of the multicast profile's conformance tests (its section 9)
+applies with peer addressing substituted for group addressing; the
+group-visibility and feedback-fallback clauses of its item 10 are moot here
+and the loopback clause of its item 11 reduces to the self-test case of
+section 2. In addition:
+
+14. A pair bound with matching ports and peer addresses exchanges batched and
+    unbatched datagrams that decode identically to the multicast profile.
+15. Datagrams from a non-configured address do not reach the core and do not
+    increment Carrot error counters.
+16. Batch-mode mismatch produces the named diagnostic.
+17. Sending with no peer configured (or an unresolved peer) fails explicitly.
+18. A wire capture from a unicast session parses with the multicast
+    profile's frame/batch decoder without modification.
