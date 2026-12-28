@@ -150,6 +150,10 @@ Exactly one of `-s`/`--server` or `-c`/`--client` is required. `--id` is optiona
 --transport <udp|can-fd>          Transport implementation; default udp
 --group <IPv4-address>            Multicast group; default 239.255.0.42
 --interface <IPv4-address>        Multicast interface; default auto-selected
+--peer <address[:port]>           Point-to-point unicast channel (unicast transport
+                                  profile); no multicast join; a bare address uses
+                                  --port; requires an explicit --id because dynamic
+                                  ID discovery needs a multicast channel
 --port <u16>                      UDP port; default 45678
 --mtu <usize>                     IP MTU; default 1500
 --feedback <auto|group|unicast>   Feedback addressing; default auto (unicast under

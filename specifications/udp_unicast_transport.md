@@ -55,6 +55,15 @@ interchangeable everywhere except peer addressing configuration:
 budget and `max_carrot_frame_size` derivation apply. PMTU discovery is out
 of scope for V1 (same as the multicast profile).
 
+## 3b. Asynchronous ICMP errors
+
+A connected UDP socket reports ICMP errors from earlier transmissions
+asynchronously through `recv` (Linux: `ECONNREFUSED`, `ECONNRESET`,
+`EHOSTUNREACH`, `ENETUNREACH`). These are transient: a peer that was not
+yet listening when a frame left — typically a startup announcement before
+the peer has bound — MUST NOT abort the receive loop or the test. The
+transport swallows them as empty receives.
+
 ## 4. Liveness
 
 The transport is connectionless. Transport-level liveness is defined by the

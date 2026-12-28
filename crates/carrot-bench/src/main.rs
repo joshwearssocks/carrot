@@ -103,6 +103,12 @@ struct Cli {
     interface: Option<Ipv4Addr>,
     #[arg(
         long,
+        help_heading = "Transport",
+        help = "Point-to-point channel to peer (address[:port], port defaults to --port); no multicast join, requires an explicit --id"
+    )]
+    peer: Option<String>,
+    #[arg(
+        long,
         default_value_t = 4_194_304,
         help_heading = "Transport",
         help = "Socket send/receive buffer request applied after bind (kernel caps apply)"
@@ -809,6 +815,10 @@ static FIRST_DATAGRAM: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 
 fn note_decode_error(error: String) -> Option<String> {
     let was_first = FIRST_DATAGRAM.fetch_and(false, std::sync::atomic::Ordering::Relaxed);
+    if error.starts_with("Io(") {
+        // Socket-level failures are fatal, but they are not batch hints.
+        return Some(format!("socket error: {error}"));
+    }
     if was_first || error.contains("BatchModeMismatch") {
         Some(format!(
             "datagram decode failed{maybe_first}; hint: both endpoints must use the same --no-batch flag ({error})",
@@ -1836,26 +1846,7 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
     let test_id = cli
         .test_id
         .unwrap_or_else(|| unix_ns() ^ (std::process::id() as u64));
-    let transport = UdpTransport::bind_with_buffer(
-        cli.group,
-        cli.port,
-        max_payload,
-        !cli.no_batch,
-        cli.interface,
-        cli.socket_buffer,
-    )
-    .map_err(|error| error.to_string())?;
-    let (recv_buffer, send_buffer) = transport.socket_buffers();
-    println!(
-        "Socket buffers (post-bind): recv requested {} KiB effective {} KiB; send requested {} KiB effective {} KiB",
-        recv_buffer.requested / 1024,
-        recv_buffer.effective / 1024,
-        send_buffer.requested / 1024,
-        send_buffer.effective / 1024
-    );
-    transport
-        .set_multicast_loop(cli.loopback)
-        .map_err(|error| error.to_string())?;
+    let transport = open_transport(cli, max_payload)?;
     if matches!(cli.feedback, FeedbackArg::Unicast)
         || (matches!(cli.feedback, FeedbackArg::Auto) && cli.reliable)
     {
@@ -2266,19 +2257,63 @@ fn finalize_duration<'a>(
     Ok(())
 }
 
-fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
-    if cli.id.is_some_and(|id| id >= 16384) {
-        return Err("participant ID must be a 14-bit value".into());
+/// Parse `--peer` as `address` or `address:port`; a bare address uses the
+/// session `--port`, so symmetric `--peer <other host>` configurations work.
+fn parse_peer(peer: &str, default_port: u16) -> Result<std::net::SocketAddr, String> {
+    if let Ok(address) = peer.parse::<std::net::SocketAddr>() {
+        return Ok(address);
     }
-    let transport = UdpTransport::bind_with_buffer(
-        cli.group,
-        cli.port,
-        max_payload,
-        !cli.no_batch,
-        cli.interface,
-        cli.socket_buffer,
-    )
+    if let Ok(address) = peer.parse::<std::net::Ipv4Addr>() {
+        return Ok(std::net::SocketAddr::from((address, default_port)));
+    }
+    Err(format!("--peer must be address or address:port, got {peer}"))
+}
+
+/// One transport implementation, two channel profiles chosen by
+/// initialization: `--peer` opens the unicast profile (all frames
+/// point-to-point, foreign sources discarded), otherwise the multicast
+/// profile (data/discovery to the group, feedback per `--feedback`).
+fn open_transport(cli: &Cli, max_payload: usize) -> Result<UdpTransport, String> {
+    let transport = match &cli.peer {
+        Some(peer) => {
+            if cli.id.is_none() {
+                return Err(
+                    "--peer requires an explicit --id; dynamic ID discovery needs a multicast channel"
+                        .into(),
+                );
+            }
+            let peer = parse_peer(peer, cli.port)?;
+            UdpTransport::open(
+                carrot_udp::Channel::Unicast { peer },
+                cli.port,
+                max_payload,
+                !cli.no_batch,
+                cli.socket_buffer,
+            )
+        }
+        None => UdpTransport::bind_with_buffer(
+            cli.group,
+            cli.port,
+            max_payload,
+            !cli.no_batch,
+            cli.interface,
+            cli.socket_buffer,
+        ),
+    }
     .map_err(|error| error.to_string())?;
+    match transport.peer() {
+        Some(peer) => println!(
+            "Channel: unicast, local port {} <-> peer {}",
+            transport.port(),
+            peer
+        ),
+        None => println!(
+            "Channel: multicast {}:{} on interface {}",
+            cli.group,
+            cli.port,
+            transport.interface()
+        ),
+    }
     let (recv_buffer, send_buffer) = transport.socket_buffers();
     println!(
         "Socket buffers (post-bind): recv requested {} KiB effective {} KiB; send requested {} KiB effective {} KiB",
@@ -2290,6 +2325,14 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
     transport
         .set_multicast_loop(cli.loopback)
         .map_err(|error| error.to_string())?;
+    Ok(transport)
+}
+
+fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
+    if cli.id.is_some_and(|id| id >= 16384) {
+        return Err("participant ID must be a 14-bit value".into());
+    }
+    let transport = open_transport(cli, max_payload)?;
     if matches!(cli.feedback, FeedbackArg::Unicast)
         || (matches!(cli.feedback, FeedbackArg::Auto) && cli.reliable)
     {
