@@ -391,7 +391,7 @@ An observability mode alone never causes a retransmission. ACK and NACK reports 
 
 ### 7.1 RX-side observability
 
-RX-side observability is always available, regardless of the selected acknowledgement strategy.
+RX-side observability is always available, regardless of the selected acknowledgement strategy. "RX-side" here means *receiver-side* mechanics shared by all three strategies; reliable-preset carve-outs appear in this section because the preset constrains receiver-side behavior it defines — `expected` advance, declaration, and cumulative-ACK honesty — on the receivers of TX/hybrid links.
 
 For each sender, a receiver maintains:
 
@@ -417,7 +417,7 @@ Any resulting duplicate retries are harmless and are ignored. Gap metric events 
 
 A missing frame that arrives after the gap was declared as permanent is counted as late and is not delivered as a new frame. If stale policy `ALL` accepts late data, the application MAY receive it as late data, but it MUST NOT be treated as a new sequence number.
 
-**Reliable preset never abandons through the watermark.** Under the reliable preset (7.5), timeout declaration MUST NOT advance `expected` past unresolved holes: the receiver keeps the range reported (re-reporting under the shared bound) and its cumulative ACK watermark stays strictly below the oldest unresolved detected-or-declared position, so no cumulative acknowledgement releases a sender entry for a frame the receiver has not received. The reorder-window **overflow** branch keeps declare-and-advance behavior: it is a capacity condition, and reliable configurations MUST size it out of reach (`REORDER_WINDOW` at least `RETRY_WINDOW` plus the sender's maximum burst ahead of cumulative ACKs).
+**Reliable preset never abandons through the watermark.** A receiver operating under a reliable TX/hybrid configuration (7.5) applies a stricter declaration rule: timeout declaration MUST NOT advance `expected` past unresolved holes: the receiver keeps the range reported (re-reporting under the shared bound) and its cumulative ACK watermark stays strictly below the oldest unresolved detected-or-declared position, so no cumulative acknowledgement releases a sender entry for a frame the receiver has not received. The reorder-window **overflow** branch keeps declare-and-advance behavior: it is a capacity condition, and reliable configurations MUST size it out of reach (`REORDER_WINDOW` at least `RETRY_WINDOW` plus the sender's maximum burst ahead of cumulative ACKs).
 
 ### 7.2 TX-side observability
 
