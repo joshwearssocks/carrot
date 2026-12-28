@@ -15,6 +15,19 @@
 //   R8 per-entry batch isolation with structural/semantic split (with Codec.p)
 //   R9 Queued->Sent state; retry timers start at first flush; queued never eligible
 //   R10.7 combined window arithmetic constraint
+//
+// Spec 2026-07 (immediate-nack-and-request-ack, spec 5.2/6.1/6.4/7.1/7.5):
+//   D1 gap reporting on detection: a forward-jump arrival reports [expected, seq)
+//      immediately under every strategy (RX behind holdoff); resolution by arrival
+//      cancels unfired reports; pure reordering never declares; declaration keeps
+//      the shared re-report bound.
+//   D2 REQUEST_ACK data flag: accepted flagged frames bypass strategy batching.
+//   D3 reliable preset never abandons through the watermark: timeout declaration
+//      does not advance expected under reliable; overflow branch is unchanged.
+//   D4 FLOW_CONTROL_PRESENT ack option: receivers advertise free reorder slots
+//      and free reassembly bytes (256-byte units); reliable senders clamp
+//      unacknowledged outstanding to the minimum advertised headroom; absent
+//      advertisement is unconstrained; non-reliable senders ignore it.
 machine CoreNode {
   var id: int;
   var config: tCarrotConfig;
@@ -67,6 +80,12 @@ machine CoreNode {
   var gapReportedNs: map[int, int];
   var holdoffDue: map[int, int];
   var pendingHoleSince: map[int, int];
+  var holeDeclared: map[int, bool];
+  var gapAdvanced: map[int, bool];
+  // D4 advertised receiver headroom (reliable senders only).
+  var advSlots: map[int, int];
+  var advBytes: map[int, int];
+  var unackedBytes: int;
   // R1 per-receiver accounting (sender side, reliable mode).
   var rxTracked: seq[int];
   var rxAcked: map[int, map[int, bool]];
@@ -125,11 +144,15 @@ machine CoreNode {
 
   state Ready {
     on eQueueMessage do (request: (payload: seq[int], originNs: int)) {
-      QueueMessage(request.payload, request.originNs);
+      QueueMessage(request.payload, request.originNs, false);
+    }
+
+    on eQueueMessageAcked do (request: (payload: seq[int], originNs: int)) {
+      QueueMessage(request.payload, request.originNs, true);
     }
 
     on eQueueMessageNow do (payload: seq[int]) {
-      QueueMessage(payload, nowNs);
+      QueueMessage(payload, nowNs, false);
     }
 
     on eFlush do {
@@ -313,6 +336,12 @@ machine CoreNode {
       gapReportedNs[origin] = 0;
       holdoffDue[origin] = -1;
     }
+    if (!(origin in holeDeclared)) {
+      holeDeclared[origin] = false;
+    }
+    if (!(origin in gapAdvanced)) {
+      gapAdvanced[origin] = false;
+    }
   }
 
   fun IsDelivered(origin: int, sequence: int): bool {
@@ -367,6 +396,8 @@ machine CoreNode {
     backwardRun[origin] = -1;
     gapOpen[origin] = false;
     holdoffDue[origin] = -1;
+    holeDeclared[origin] = false;
+    gapAdvanced[origin] = false;
     expected[origin] = syncSequence;
     epochKnown[origin] = true;
     epochBit[origin] = bit;
@@ -447,22 +478,73 @@ machine CoreNode {
       return;
     }
     if (distance <= config.reorderWindow) {
-      // R2: benign in-window reordering is silent (no gap event, no NACK).
-      // The REORDER_TIMEOUT hole clock starts at first evidence of the hole.
+      // D1: the buffered arrival jumped over expected and detects the range.
       if (pendingHoleSince[origin] < 0) {
         pendingHoleSince[origin] = nowNs;
       }
       pending[origin][frame.sequence] = frame;
+      DetectHole(origin, frame.sequence);
+      CheckHoleResolved(origin);
       return;
     }
 
     // R2: window overflow => declare and advance. Applies to fragments as well as
     // single frames (clause 4); partial assembly is reported incomplete and reset.
     DeclareGap(origin, expectedSequence, distance);
+    gapAdvanced[origin] = true;
     ResetAssembly(origin);
     PrunePending(origin, frame.sequence);
     expected[origin] = frame.sequence;
     AcceptAsExpected(frame, origin);
+  }
+
+  // D1 (spec 7.1): a forward-jump arrival detects [expected, arriving) and reports
+  // it immediately under every strategy (RX behind the holdoff, which now starts at
+  // detection). No gap metric event, no expected advance. An arrival that extends an
+  // already-open range purchases no fresh report; the shared re-report bound governs.
+  fun DetectHole(origin: int, arriving: int) {
+    var distance: int;
+    EnsureOrigin(origin);
+    distance = CarrotSequenceDistance(expected[origin], arriving);
+    if (distance == 0) {
+      return;
+    }
+    if (!gapOpen[origin]) {
+      OpenGapReport(origin, expected[origin], distance);
+    } else if (CarrotSequenceDistance(gapFirst[origin], arriving) > gapCount[origin]) {
+      gapCount[origin] = CarrotSequenceDistance(gapFirst[origin], arriving);
+    }
+  }
+
+  // D1: resolution. Once every position of the open range has arrived (buffered in
+  // pending or released through expected), the range closes silently: an unfired RX
+  // holdoff report is cancelled and re-reporting stops. Pure reordering therefore
+  // never declares, never counts late, and produces at most the single early loss
+  // report. Abandoned ranges (declared with declare-and-advance) are NOT resolved
+  // here: they keep the bounded re-report cadence until a covering retransmission
+  // cancels them; under the reliable preset expected never advances, so a passed
+  // position is always genuine delivery (D3).
+  fun CheckHoleResolved(origin: int) {
+    var i: int;
+    var sequence: int;
+    var passed: bool;
+    if (!gapOpen[origin] || gapAdvanced[origin]) {
+      return;
+    }
+    sequence = gapFirst[origin];
+    i = 0;
+    while (i < gapCount[origin]) {
+      passed = CarrotSequenceDistance(expected[origin], sequence) >= 32768;
+      if (!passed && !(sequence in pending[origin])) {
+        return;
+      }
+      sequence = CarrotNextSequence(sequence);
+      i = i + 1;
+    }
+    gapOpen[origin] = false;
+    holdoffDue[origin] = -1;
+    gapReportedNs[origin] = -1;
+    holeDeclared[origin] = false;
   }
 
   fun AcceptAsExpected(frame: tCarrotFrame, origin: int) {
@@ -516,6 +598,9 @@ machine CoreNode {
       SendFrameAck(frame, DataIsLate(frame));
     } else if (config.strategy == HYBRID_STRATEGY) {
       SendWatermarkAck(origin, frame);
+    } else if (frame.requestAck) {
+      // D2: RX release-assist duplicates of flagged frames get the single frame ACK.
+      SendFrameAck(frame, DataIsLate(frame));
     }
   }
 
@@ -533,9 +618,12 @@ machine CoreNode {
       missed = 0,
       rxNs = nowNs,
       hasTimestamp = config.latencyMetrics,
-      timeMisalign = !config.clockSync || nowNs < triggerFrame.originNs
+      timeMisalign = !config.clockSync || nowNs < triggerFrame.originNs,
+      flowControl = false,
+      freeSlots = 0,
+      freeBytes = 0
     );
-    SendAck(CarrotAckFrame(info));
+    SendAck(CarrotAckFrame(FillFlowControl(info, origin)));
   }
 
   fun PrunePending(origin: int, newExpected: int) {
@@ -569,6 +657,7 @@ machine CoreNode {
       MaybeHybridAck(frame);
     }
     pending[origin] = currentPending;
+    CheckHoleResolved(origin);
     if (sizeof(currentPending) == 0) {
       pendingHoleSince[origin] = -1;
     } else {
@@ -592,6 +681,10 @@ machine CoreNode {
     late = DataIsLate(frame);
 
     if (config.strategy == TX_STRATEGY) {
+      SendFrameAck(frame, late);
+    }
+    if (config.strategy == RX_STRATEGY && frame.requestAck) {
+      // D2: RX single-frame acknowledgement is the opt-in exception to RX silence.
       SendFrameAck(frame, late);
     }
 
@@ -754,9 +847,38 @@ machine CoreNode {
       missed = 0,
       rxNs = nowNs,
       hasTimestamp = config.latencyMetrics,
-      timeMisalign = !config.clockSync || nowNs < frame.originNs
+      timeMisalign = !config.clockSync || nowNs < frame.originNs,
+      flowControl = false,
+      freeSlots = 0,
+      freeBytes = 0
     );
-    SendAck(CarrotAckFrame(info));
+    SendAck(CarrotAckFrame(FillFlowControl(info, frame.sender)));
+  }
+
+  // D4 (spec 6.4): receiver headroom, measured when the acknowledgement coverage
+  // is computed. Free slots are reorder-window positions; free bytes are reassembly
+  // buffer space in 256-byte units, saturating. Loss reports omit the block (the
+  // spec makes it MAY on any kind; positive ACKs are the normative carrier).
+  fun FillFlowControl(info: tAckInfo, origin: int): tAckInfo {
+    var bytesFree: int;
+    if (!config.flowControlAdvertise) {
+      return info;
+    }
+    EnsureOrigin(origin);
+    info.flowControl = true;
+    info.freeSlots = config.reorderWindow - sizeof(pending[origin]);
+    if (info.freeSlots < 0) {
+      info.freeSlots = 0;
+    }
+    bytesFree = (config.reassemblyBufferSize - sizeof(assemblyPayload[origin])) / 256;
+    if (bytesFree < 0) {
+      bytesFree = 0;
+    }
+    if (bytesFree > 65535) {
+      bytesFree = 65535;
+    }
+    info.freeBytes = bytesFree;
+    return info;
   }
 
   fun MaybeHybridAck(frame: tCarrotFrame) {
@@ -767,7 +889,7 @@ machine CoreNode {
     }
     EnsureOrigin(frame.sender);
     hybridCount[frame.sender] = hybridCount[frame.sender] + 1;
-    if (hybridCount[frame.sender] >= config.hybridAckInterval || (frame.chunk > 0 && !frame.more)) {
+    if (hybridCount[frame.sender] >= config.hybridAckInterval || (frame.chunk > 0 && !frame.more) || frame.requestAck) {
       acknowledgementSequence = CarrotPreviousSequence(expected[frame.sender]);
       info = (
         receiver = id,
@@ -780,9 +902,12 @@ machine CoreNode {
         missed = 0,
         rxNs = nowNs,
         hasTimestamp = config.latencyMetrics,
-        timeMisalign = !config.clockSync || nowNs < frame.originNs
+        timeMisalign = !config.clockSync || nowNs < frame.originNs,
+        flowControl = false,
+        freeSlots = 0,
+        freeBytes = 0
       );
-      SendAck(CarrotAckFrame(info));
+      SendAck(CarrotAckFrame(FillFlowControl(info, frame.sender)));
       hybridCount[frame.sender] = 0;
     }
   }
@@ -813,23 +938,35 @@ machine CoreNode {
           missed = 0,
           rxNs = nowNs,
           hasTimestamp = config.latencyMetrics,
-          timeMisalign = !config.clockSync
+          timeMisalign = !config.clockSync,
+          flowControl = false,
+          freeSlots = 0,
+          freeBytes = 0
         );
-        SendAck(CarrotAckFrame(info));
+        SendAck(CarrotAckFrame(FillFlowControl(info, origin)));
         hybridCount[origin] = 0;
       }
       i = i + 1;
     }
   }
 
-  // R2 clause 2: gap declaration. Emits the coalesced metric event, then either
-  // sends the loss report immediately or schedules it behind the RX holdoff.
+  // R2 clause 2 + D1: gap declaration. Emits the coalesced metric event, then opens
+  // the reporting phase for the range.
   fun DeclareGap(origin: int, firstMissing: int, count: int) {
     announce eGapDetected, (origin = origin, firstMissing = firstMissing, count = count);
+    holeDeclared[origin] = true;
+    OpenGapReport(origin, firstMissing, count);
+  }
+
+  // D1: reporting phase for one range (detected or declared): one report, either
+  // immediately or behind the RX holdoff. The shared once-per-REORDER_TIMEOUT
+  // re-report bound in CheckGapReports governs from here.
+  fun OpenGapReport(origin: int, firstMissing: int, count: int) {
     EnsureOrigin(origin);
     gapOpen[origin] = true;
     gapFirst[origin] = firstMissing;
     gapCount[origin] = count;
+    gapAdvanced[origin] = false;
     if (config.strategy == RX_STRATEGY && EffectiveNackDelayUs() > 0) {
       // R2 clause 3: uniform draw in [0, effective_delay_max]; application-supplied
       // randomness is modeled by the checker's nondeterministic choice.
@@ -887,7 +1024,10 @@ machine CoreNode {
         missed = chunkCount,
         rxNs = nowNs,
         hasTimestamp = config.latencyMetrics,
-        timeMisalign = !config.clockSync
+        timeMisalign = !config.clockSync,
+        flowControl = false,
+        freeSlots = 0,
+        freeBytes = 0
       );
       SendAck(CarrotAckFrame(info));
       first = first + chunkCount;
@@ -969,6 +1109,15 @@ machine CoreNode {
     if (frame.origin != id) {
       return;
     }
+    if (frame.flowControl) {
+      // D4: any acknowledgement kind refreshes the receiver's advertised headroom.
+      // Only the reliable preset acts on it; others store nothing.
+      if (config.reliable) {
+        advSlots[frame.receiver] = frame.freeSlots;
+        advBytes[frame.receiver] = frame.freeBytes * 256;
+        announce eFlowAdvertised, (receiver = frame.receiver, freeSlots = frame.freeSlots, freeBytes = frame.freeBytes * 256);
+      }
+    }
     if (frame.skipped) {
       lossReportsReceived = lossReportsReceived + 1;
       JoinReceiver(frame.receiver);
@@ -1005,6 +1154,7 @@ machine CoreNode {
         if (CarrotSeqOlderOrEqual(sequence, frame.sequence)) {
           if (sequence in retryFrames) {
             framesAcked = framesAcked + 1;
+            unackedBytes = unackedBytes - sizeof(retryFrames[sequence].payload);
             announce eFrameReleased, (sender = id, sequence = sequence);
           }
           RemoveRetry(sequence);
@@ -1012,6 +1162,7 @@ machine CoreNode {
       } else if (sequence == frame.sequence) {
         if (sequence in retryFrames) {
           framesAcked = framesAcked + 1;
+          unackedBytes = unackedBytes - sizeof(retryFrames[sequence].payload);
           announce eFrameReleased, (sender = id, sequence = sequence);
         }
         RemoveRetry(sequence);
@@ -1071,6 +1222,9 @@ machine CoreNode {
     while (k < sizeof(releaseList)) {
       sequence = releaseList[k];
       framesAcked = framesAcked + 1;
+      if (sequence in retryFrames) {
+        unackedBytes = unackedBytes - sizeof(retryFrames[sequence].payload);
+      }
       i = 0;
       while (i < sizeof(rxTracked)) {
         if (sequence in rxAcked[rxTracked[i]]) {
@@ -1128,7 +1282,7 @@ machine CoreNode {
     }
   }
 
-  fun QueueMessage(payload: seq[int], originNs: int) {
+  fun QueueMessage(payload: seq[int], originNs: int, requestAck: bool) {
     var maxPayload: int;
     var total: int;
     var offset: int;
@@ -1139,7 +1293,7 @@ machine CoreNode {
     assert maxPayload > 0, "Carrot data header exceeds configured frame size";
     total = sizeof(payload);
     if (total == 0) {
-      QueueOneFrame(payload, originNs, 0, 0, 0, false);
+      QueueOneFrame(payload, originNs, 0, 0, 0, false, requestAck);
       return;
     }
     offset = 0;
@@ -1153,7 +1307,7 @@ machine CoreNode {
         length = maxPayload;
       }
       more = offset + length < total;
-      QueueOneFrame(payload, originNs, offset, length, chunk, more);
+      QueueOneFrame(payload, originNs, offset, length, chunk, more, requestAck);
       offset = offset + length;
       chunk = chunk + 1;
     }
@@ -1200,7 +1354,8 @@ machine CoreNode {
     offset: int,
     length: int,
     chunk: int,
-    more: bool
+    more: bool,
+    requestAck: bool
   ) {
     var frame: tCarrotFrame;
     var sequence: int;
@@ -1210,6 +1365,11 @@ machine CoreNode {
       EvictOldestRxRetry();
     }
     if (RetryEnabled() && config.strategy != RX_STRATEGY && sizeof(retryFrames) >= config.retryWindow) {
+      announce eFrameError, (origin = id, reason = 7);
+      return;
+    }
+    if (FlowControlBlocks(length)) {
+      // D4: receiver-advertised headroom backpressure (reliable preset only).
       announce eFrameError, (origin = id, reason = 7);
       return;
     }
@@ -1233,9 +1393,11 @@ machine CoreNode {
       chunkPayload,
       originNs
     );
+    frame.requestAck = requestAck;
     queue += (sizeof(queue), frame);
     if (TrackingEnabled()) {
       framesQueued = framesQueued + 1;
+      unackedBytes = unackedBytes + length;
       retryFrames[sequence] = frame;
       retryCounts[sequence] = 0;
       retryRequested[sequence] = false;
@@ -1247,6 +1409,48 @@ machine CoreNode {
     } else {
       nextSequence = sequence + 1;
     }
+  }
+
+  // D4 (spec 6.4): reliable-preset clamp. Unacknowledged outstanding frames toward
+  // the tracked set stay within the minimum advertised free slots, and outstanding
+  // payload bytes within the minimum advertised byte headroom. Receivers that never
+  // advertise impose no clamp; non-reliable senders never consult this rule.
+  fun FlowControlBlocks(length: int): bool {
+    var i: int;
+    var receiver: int;
+    var found: bool;
+    var minSlots: int;
+    var minBytes: int;
+    if (!config.reliable) {
+      return false;
+    }
+    i = 0;
+    found = false;
+    minSlots = 65536;
+    minBytes = 2147483647;
+    while (i < sizeof(rxTracked)) {
+      receiver = rxTracked[i];
+      if (receiver in advSlots) {
+        found = true;
+        if (advSlots[receiver] < minSlots) {
+          minSlots = advSlots[receiver];
+        }
+        if (advBytes[receiver] < minBytes) {
+          minBytes = advBytes[receiver];
+        }
+      }
+      i = i + 1;
+    }
+    if (!found) {
+      return false;
+    }
+    if (framesQueued - framesAcked >= minSlots) {
+      return true;
+    }
+    if (unackedBytes + length > minBytes) {
+      return true;
+    }
+    return false;
   }
 
   fun OnRetryDue(timeNs: int) {
@@ -1326,7 +1530,26 @@ machine CoreNode {
       }
       candidate = candidate + 1;
     }
+    if (firstDistance == 0) {
+      ReleasePending(origin);
+      return;
+    }
+    if (config.reliable) {
+      // D3 (spec 7.1): reliable never abandons through the watermark. Timeout
+      // declaration does NOT advance expected past unresolved holes; the range stays
+      // reported under the shared bound (CheckGapReports paces re-reports) and the
+      // cumulative ACK watermark therefore remains below the oldest hole.
+      if (!gapOpen[origin]) {
+        OpenGapReport(origin, expected[origin], firstDistance);
+      }
+      if (!holeDeclared[origin]) {
+        holeDeclared[origin] = true;
+        announce eGapDetected, (origin = origin, firstMissing = expected[origin], count = firstDistance);
+      }
+      return;
+    }
     DeclareGap(origin, expected[origin], firstDistance);
+    gapAdvanced[origin] = true;
     expected[origin] = first;
     ReleasePending(origin);
   }
@@ -1495,10 +1718,16 @@ machine CoreNode {
     gapCount = default(map[int, int]);
     gapReportedNs = default(map[int, int]);
     holdoffDue = default(map[int, int]);
+    gapAdvanced = default(map[int, bool]);
+    holeDeclared = default(map[int, bool]);
     rxTracked = default(seq[int]);
     rxAcked = default(map[int, map[int, bool]]);
     rxLastSeen = default(map[int, int]);
     rxStaleAnnounced = default(map[int, bool]);
+    advSlots = default(map[int, int]);
+    advBytes = default(map[int, int]);
+    unackedBytes = 0;
+    holeDeclared = default(map[int, bool]);
     conflictDue = -1;
     discoveryRetry = 0;
     if (config.dynamicDiscovery) {

@@ -50,7 +50,7 @@ machine RxNackMockLossTest {
       payload = FeaturePayload(4, 10);
       send sender, eQueueMessage, (payload = payload, originNs = 0);
       send sender, eFlush;
-      nackInfo = (receiver = 2, origin = 1, sequence = 0, ok = false, late = false, skipped = true, cumulative = false, missed = 1, rxNs = 0, hasTimestamp = false, timeMisalign = true);
+      nackInfo = (receiver = 2, origin = 1, sequence = 0, ok = false, late = false, skipped = true, cumulative = false, missed = 1, rxNs = 0, hasTimestamp = false, timeMisalign = true, flowControl = false, freeSlots = 0, freeBytes = 0);
       send sender, eFrame, CarrotAckFrame(nackInfo);
       send sender, eRetryDue, 1000;
       goto Done;
@@ -84,7 +84,7 @@ machine ReliableTxMockLossTest {
       payload = FeaturePayload(4, 10);
       send sender, eQueueMessage, (payload = payload, originNs = 0);
       send sender, eFlush;
-      negativeAckInfo = (receiver = 2, origin = 1, sequence = 0, ok = false, late = false, skipped = false, cumulative = false, missed = 0, rxNs = 0, hasTimestamp = false, timeMisalign = true);
+      negativeAckInfo = (receiver = 2, origin = 1, sequence = 0, ok = false, late = false, skipped = false, cumulative = false, missed = 0, rxNs = 0, hasTimestamp = false, timeMisalign = true, flowControl = false, freeSlots = 0, freeBytes = 0);
       send sender, eFrame, CarrotAckFrame(negativeAckInfo);
       send sender, eRetryDue, 1000;
       send sender, eRetryDue, 2000;
@@ -217,7 +217,7 @@ machine AckSuppressesRetryTest {
       payload = FeaturePayload(4, 10);
       send sender, eQueueMessage, (payload = payload, originNs = 0);
       send sender, eFlush;
-      ackInfo = (receiver = 2, origin = 1, sequence = 0, ok = true, late = false, skipped = false, cumulative = false, missed = 0, rxNs = 0, hasTimestamp = false, timeMisalign = true);
+      ackInfo = (receiver = 2, origin = 1, sequence = 0, ok = true, late = false, skipped = false, cumulative = false, missed = 0, rxNs = 0, hasTimestamp = false, timeMisalign = true, flowControl = false, freeSlots = 0, freeBytes = 0);
       send sender, eFrame, CarrotAckFrame(ackInfo);
       send sender, eRetryDue, 1000;
       goto Done;

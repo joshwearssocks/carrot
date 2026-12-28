@@ -21,5 +21,6 @@ spec ManyToManyProgress observes eExpectDeliveries, eDelivered {
   }
 
   state Done {
+    ignore eDelivered, eExpectDeliveries;
   }
 }

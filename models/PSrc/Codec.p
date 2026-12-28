@@ -138,6 +138,9 @@ fun CarrotEncodeFrame(frame: tCarrotFrame): seq[int] {
     if (frame.more) {
       flags = flags + 8;
     }
+    if (frame.requestAck) {
+      flags = flags + 16;
+    }
     result = CarrotAppendPayload(result, CarrotU16(frame.sequence));
     result = CarrotAppendPayload(result, CarrotU8(flags));
     result = CarrotAppendPayload(result, CarrotU8(frame.retryOrdinal));
@@ -167,12 +170,20 @@ fun CarrotEncodeFrame(frame: tCarrotFrame): seq[int] {
     if (frame.cumulative) {
       flags = flags + 32;
     }
+    if (frame.flowControl) {
+      flags = flags + 64;
+    }
     result = CarrotAppendPayload(result, CarrotU16(frame.origin));
     result = CarrotAppendPayload(result, CarrotU16(frame.sequence));
     result = CarrotAppendPayload(result, CarrotU8(flags));
     result = CarrotAppendPayload(result, CarrotU8(frame.missed));
     if (frame.hasTimestamp) {
       result = CarrotAppendPayload(result, CarrotU64(frame.rxNs));
+    }
+    if (frame.flowControl) {
+      // Fixed option order: flow-control block follows the timestamp.
+      result = CarrotAppendPayload(result, CarrotU16(frame.freeSlots));
+      result = CarrotAppendPayload(result, CarrotU16(frame.freeBytes));
     }
   } else if (frame.kind == DISCOVERY_FRAME) {
     flags = 0;
@@ -212,6 +223,8 @@ fun CarrotDecodeFrame(bytes: seq[int]): tDecodeResult {
   var missed: int;
   var rxNs: int;
   var retryOrdinal: int;
+  var expectedLen: int;
+  var offset: int;
   result = (valid = false, crcOk = false, frame = CarrotEmptyFrame(), consumed = 0);
   if (sizeof(bytes) < 2) {
     return result;
@@ -246,7 +259,7 @@ fun CarrotDecodeFrame(bytes: seq[int]): tDecodeResult {
     originNs = CarrotReadU64(bytes, 8);
     chunkSize = CarrotReadU32(bytes, 16);
     chunk = CarrotReadU32(bytes, 20);
-    if (flags >= 16 || sizeof(bytes) != 24 + chunkSize) {
+    if (flags >= 32 || sizeof(bytes) != 24 + chunkSize) {
       return result;
     }
     frame.sequence = sequence;
@@ -254,6 +267,7 @@ fun CarrotDecodeFrame(bytes: seq[int]): tDecodeResult {
     frame.timeMisalign = CarrotBitSet(flags, 1);
         frame.rollover = CarrotBitSet(flags, 2);
     frame.more = CarrotBitSet(flags, 3);
+    frame.requestAck = CarrotBitSet(flags, 4);
     frame.retryOrdinal = retryOrdinal;
     frame.crc = crc;
     frame.originNs = originNs;
@@ -266,14 +280,14 @@ fun CarrotDecodeFrame(bytes: seq[int]): tDecodeResult {
   }
 
   if (frame.kind == ACK_FRAME) {
-    if (sizeof(bytes) != 8 && sizeof(bytes) != 16) {
+    if (sizeof(bytes) < 8 || sizeof(bytes) > 20) {
       return result;
     }
     origin = CarrotReadU16(bytes, 2);
     sequence = CarrotReadU16(bytes, 4);
     flags = bytes[6];
     missed = bytes[7];
-    if (origin >= 16384 || flags >= 64) {
+    if (origin >= 16384 || flags >= 128) {
       return result;
     }
     frame.origin = origin;
@@ -284,15 +298,27 @@ fun CarrotDecodeFrame(bytes: seq[int]): tDecodeResult {
     frame.timeMisalign = CarrotBitSet(flags, 3);
     frame.hasTimestamp = CarrotBitSet(flags, 4);
     frame.cumulative = CarrotBitSet(flags, 5);
+    frame.flowControl = CarrotBitSet(flags, 6);
     frame.missed = missed;
+    // Length MUST equal 8 + 8*RX_TIMESTAMP_PRESENT + 4*FLOW_CONTROL_PRESENT.
+    expectedLen = 8;
     if (frame.hasTimestamp) {
-      if (sizeof(bytes) != 16) {
-        return result;
-      }
-      rxNs = CarrotReadU64(bytes, 8);
-      frame.rxNs = rxNs;
-    } else if (sizeof(bytes) != 8) {
+      expectedLen = expectedLen + 8;
+    }
+    if (frame.flowControl) {
+      expectedLen = expectedLen + 4;
+    }
+    if (sizeof(bytes) != expectedLen) {
       return result;
+    }
+    offset = 8;
+    if (frame.hasTimestamp) {
+      frame.rxNs = CarrotReadU64(bytes, offset);
+      offset = offset + 8;
+    }
+    if (frame.flowControl) {
+      frame.freeSlots = CarrotReadU16(bytes, offset);
+      frame.freeBytes = CarrotReadU16(bytes, offset + 2);
     }
     if (frame.skipped && frame.cumulative) {
       return result;

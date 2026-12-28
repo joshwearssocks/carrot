@@ -16,7 +16,7 @@ fun ResInjectNack(node: CoreNode, receiverId: int, origin: int, sequence: int, m
   var info: tAckInfo;
   info = (receiver = receiverId, origin = origin, sequence = sequence, ok = false,
     late = false, skipped = true, cumulative = false, missed = missed, rxNs = 0,
-    hasTimestamp = false, timeMisalign = true);
+    hasTimestamp = false, timeMisalign = true, flowControl = false, freeSlots = 0, freeBytes = 0);
   send node, eFrame, CarrotAckFrame(info);
 }
 

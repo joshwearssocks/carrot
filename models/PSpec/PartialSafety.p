@@ -12,5 +12,6 @@ spec PartialSafety observes eSendResult {
     }
   }
   state Done {
+    ignore eSendResult;
   }
 }

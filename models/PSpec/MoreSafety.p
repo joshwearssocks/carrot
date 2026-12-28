@@ -14,6 +14,7 @@ spec FifteenProgress observes eDelivered {
     }
   }
   state Done {
+    ignore eDelivered;
   }
 }
 
@@ -29,6 +30,7 @@ spec OneMessageProgress observes eDelivered {
     }
   }
   state Done {
+    ignore eDelivered;
   }
 }
 
@@ -52,6 +54,7 @@ spec Gap300Progress observes eAckSent {
     }
   }
   state Done {
+    ignore eAckSent;
   }
 }
 
@@ -71,6 +74,7 @@ spec DiscoveryProgress observes eDiscoverySent {
     }
   }
   state Done {
+    ignore eDiscoverySent;
   }
 }
 

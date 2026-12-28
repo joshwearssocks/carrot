@@ -43,7 +43,7 @@ machine CodecSelfTest {
 
       info = (receiver = 2, origin = 1, sequence = 7, ok = true, late = false,
         skipped = false, cumulative = false, missed = 0, rxNs = 5678,
-        hasTimestamp = true, timeMisalign = false);
+        hasTimestamp = true, timeMisalign = false, flowControl = false, freeSlots = 0, freeBytes = 0);
       ack = CarrotAckFrame(info);
       bytes = CarrotEncodeFrame(ack);
       announce eCodecTrace, (frames = CarrotSingleton(ack), bytes = bytes, batched = false, mtu = 256);
@@ -78,9 +78,14 @@ machine CodecSelfTest {
       assert !decodedDatagram.valid, "Trailing batch bytes were accepted";
 
       bytes = CarrotEncodeFrame(ack);
-      bytes[6] = 64;
+      bytes[6] = 128;
       decoded = CarrotDecodeFrame(bytes);
       assert !decoded.valid, "Reserved ACK flags were accepted";
+      // FLOW_CONTROL_PRESENT without the 4-byte block is a length mismatch.
+      bytes = CarrotEncodeFrame(ack);
+      bytes[6] = bytes[6] + 64;
+      decoded = CarrotDecodeFrame(bytes);
+      assert !decoded.valid, "Flow control flag without headroom block accepted";
 
       info.hasTimestamp = false;
       ack = CarrotAckFrame(info);
@@ -94,9 +99,38 @@ machine CodecSelfTest {
       decoded = CarrotDecodeFrame(bytes);
       assert !decoded.valid, "Reserved discovery flags were accepted";
       bytes = CarrotEncodeFrame(frame);
-      bytes[4] = 16;
+      bytes[4] = 32;
       decoded = CarrotDecodeFrame(bytes);
       assert !decoded.valid, "Reserved data flags were accepted";
+      // REQUEST_ACK is data flag bit 4 (defined); bits 5..7 reserved.
+      bytes = CarrotEncodeFrame(frame);
+      bytes[4] = 16;
+      decoded = CarrotDecodeFrame(bytes);
+      assert decoded.valid && decoded.frame.requestAck, "REQUEST_ACK did not decode";
+
+      // D4 flow-control option lengths: 12 (FC only) and 20 (timestamp + FC).
+      info.flowControl = true;
+      info.freeSlots = 3;
+      info.freeBytes = 65535;
+      info.hasTimestamp = false;
+      ack = CarrotAckFrame(info);
+      bytes = CarrotEncodeFrame(ack);
+      assert sizeof(bytes) == 12, "ACK flow-control-only size mismatch";
+      decoded = CarrotDecodeFrame(bytes);
+      assert decoded.valid && decoded.frame.flowControl, "Flow control ACK did not decode";
+      assert decoded.frame.freeSlots == 3 && decoded.frame.freeBytes == 65535, "Headroom values changed";
+      info.hasTimestamp = true;
+      ack = CarrotAckFrame(info);
+      bytes = CarrotEncodeFrame(ack);
+      assert sizeof(bytes) == 20, "ACK timestamp+flow-control size mismatch";
+      decoded = CarrotDecodeFrame(bytes);
+      assert decoded.valid && decoded.frame.hasTimestamp && decoded.frame.flowControl, "Full ACK did not decode";
+      assert decoded.frame.rxNs == 5678 && decoded.frame.freeSlots == 3, "Full ACK fields changed";
+      // Truncated 20-byte ACK to 16: has the timestamp length but the FC flag is
+      // set, so flags and length disagree and decode must fail.
+      bytes = CarrotSlicePayload(bytes, 0, 16);
+      decoded = CarrotDecodeFrame(bytes);
+      assert !decoded.valid, "Length/flag mismatch on optional ACK fields accepted";
 
       datagram = (frames = frames, batched = true, mtu = 256);
       bytes = CarrotEncodeDatagram(datagram);

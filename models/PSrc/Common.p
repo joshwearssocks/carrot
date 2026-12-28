@@ -31,7 +31,13 @@ type tCarrotFrame = (
   established: bool,
   conflict: bool,
   announceRequest: bool,
-  idRequest: bool
+  idRequest: bool,
+  // REQUEST_ACK data flag (spec 5.2): receiver must acknowledge immediately.
+  requestAck: bool,
+  // FLOW_CONTROL_PRESENT ack option (spec 6.1/6.4): headroom block fields.
+  flowControl: bool,
+  freeSlots: int,
+  freeBytes: int
 );
 
 type tAckInfo = (
@@ -45,7 +51,10 @@ type tAckInfo = (
   missed: int,
   rxNs: int,
   hasTimestamp: bool,
-  timeMisalign: bool
+  timeMisalign: bool,
+  flowControl: bool,
+  freeSlots: int,
+  freeBytes: int
 );
 
 type tDiscoveryInfo = (
@@ -89,7 +98,8 @@ type tCarrotConfig = (
   nackReportDelayUs: int,
   nackDelayDeadlinePct: int,
   historyOverride: int,
-  receiverLivenessTimeoutUs: int
+  receiverLivenessTimeoutUs: int,
+  flowControlAdvertise: bool
 );
 
 type tCarrotDatagram = (
@@ -156,6 +166,8 @@ type tRetryExhausted = (
 );
 
 event eQueueMessage: (payload: seq[int], originNs: int);
+// Queue with REQUEST_ACK (spec 5.2): the message's frames carry the flag.
+event eQueueMessageAcked: (payload: seq[int], originNs: int);
 event eQueueMessageNow: seq[int];
 event eFlush;
 event eSendFrames: tSendRequest;
@@ -208,6 +220,8 @@ event eReceiverStale: (receiver: int, sinceNs: int);
 event eBadFrameSeen: (origin: int, sequence: int);
 // R5: receiver reset all slot state for an origin (atomic, per-origin).
 event eSlotReset: (origin: int, receiver: int, expected: int, epochBit: bool);
+// D4: a reliable sender processed a receiver headroom advertisement.
+event eFlowAdvertised: (receiver: int, freeSlots: int, freeBytes: int);
 // Generic scenario-end marker for negative monitors.
 event eScenarioEnd: int;
 // Scenario checkpoint; monitors assert the carried expected value holds here.
@@ -263,6 +277,9 @@ fun CarrotAckFrame(info: tAckInfo): tCarrotFrame {
   frame.rxNs = info.rxNs;
   frame.hasTimestamp = info.hasTimestamp;
   frame.timeMisalign = info.timeMisalign;
+  frame.flowControl = info.flowControl;
+  frame.freeSlots = info.freeSlots;
+  frame.freeBytes = info.freeBytes;
   return frame;
 }
 
@@ -350,14 +367,20 @@ fun CarrotCrc(payload: seq[int]): int {
 }
 
 fun CarrotFrameWireSize(frame: tCarrotFrame): int {
+  var total: int;
   if (frame.kind == DATA_FRAME) {
     return 24 + sizeof(frame.payload);
   }
   if (frame.kind == ACK_FRAME) {
+    // 8 base + optional 8-byte timestamp + optional 4-byte flow-control block.
+    total = 8;
     if (frame.hasTimestamp) {
-      return 16;
+      total = total + 8;
     }
-    return 8;
+    if (frame.flowControl) {
+      total = total + 4;
+    }
+    return total;
   }
   if (frame.kind == DISCOVERY_FRAME) {
     return 12;
@@ -509,6 +532,7 @@ fun CarrotDefaultConfig(id: int): tCarrotConfig {
   // R4: 0 = computed minimum RETRY_WINDOW + REORDER_WINDOW + margin.
   config.historyOverride = 0;
   config.receiverLivenessTimeoutUs = 0;
+  config.flowControlAdvertise = false;
   return config;
 }
 

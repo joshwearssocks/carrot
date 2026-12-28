@@ -44,6 +44,7 @@ spec LargeGapProgress observes eGapDetected, eAckSent {
   }
 
   state Done {
+    ignore eGapDetected, eAckSent;
   }
 }
 
@@ -63,6 +64,7 @@ spec NackReportProgress observes eExpectDeliveries, eAckSent {
   }
 
   state Done {
+    ignore eAckSent;
   }
 }
 
@@ -82,6 +84,7 @@ spec RxNackRetryProgress observes eDatagramSent {
   }
 
   state Done {
+    ignore eDatagramSent;
   }
 }
 
@@ -107,6 +110,7 @@ spec ReliableTxRetryProgress observes eDatagramSent {
   }
 
   state Done {
+    ignore eDatagramSent;
   }
 }
 
@@ -132,5 +136,6 @@ spec ReliableHybridRetryProgress observes eDatagramSent {
   }
 
   state Done {
+    ignore eDatagramSent;
   }
 }

@@ -120,7 +120,7 @@ test tcDupAckHybrid [main = DupAckHybridTest]:
   assert OneCumulativeAck, CarrotSafety in (union CarrotCore, CarrotUdp, { DupAckHybridTest });
 
 test tcDupSilentRx [main = DupSilentRxTest]:
-  assert NoAckSeen, ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { DupSilentRxTest });
+  assert RxOnlyLossReports, ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { DupSilentRxTest });
 
 test tcDupPendingAck [main = DupPendingAckTest]:
   assert FrameAckedOnceForSequence2, CarrotSafety in (union CarrotCore, CarrotUdp, { DupPendingAckTest });
@@ -204,3 +204,35 @@ test tcPresenceAudit [main = PresenceAuditTest]:
 
 test tcBatchIsolation [main = BatchIsolationTest]:
   assert BatchEntryIsolation, CarrotSafety in (union CarrotCore, CarrotUdp, { BatchIsolationTest });
+
+// ---------- Spec 2026-07: detection reporting, REQUEST_ACK, watermark safety, flow control ----------
+
+test tcFlowReorderHybrid [main = FlowReorderHybridTest]:
+  assert NoGapSeen, DetectReportsOnce, FlowDeliverThree, CarrotSafety in (union CarrotCore, CarrotUdp, { FlowReorderHybridTest });
+
+test tcFlowReorderRx [main = FlowReorderRxTest]:
+  assert NoGapSeen, DetectReportsOnce, FlowDeliverThree, CarrotSafety in (union CarrotCore, CarrotUdp, { FlowReorderRxTest });
+
+test tcFlowReorderTx [main = FlowReorderTxTest]:
+  assert NoGapSeen, DetectReportsOnce, FlowDeliverThree, CarrotSafety in (union CarrotCore, CarrotUdp, { FlowReorderTxTest });
+
+test tcFlowReReportBound [main = FlowReReportBoundTest]:
+  assert RedeclareExactlyTwice, CarrotSafety in (union CarrotCore, CarrotUdp, { FlowReReportBoundTest });
+
+test tcFlowReqAckHybrid [main = FlowReqAckHybridTest]:
+  assert FlowReqAckHybridProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { FlowReqAckHybridTest });
+
+test tcFlowReqAckRx [main = FlowReqAckRxTest]:
+  assert FlowReqAckRxProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { FlowReqAckRxTest });
+
+test tcFlowReliableWatermark [main = FlowReliableWatermarkTest]:
+  assert WatermarkBelowHole, ReliableWatermarkRecover, CarrotSafety in (union CarrotCore, CarrotUdp, { FlowReliableWatermarkTest });
+
+test tcFlowClamp [main = FlowClampTest]:
+  assert FlowClampHonored, FlowClampBlocksProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { FlowClampTest });
+
+test tcFlowAbsentNoClamp [main = FlowAbsentNoClampTest]:
+  assert FlowNoQueueReject, FlowClampHonored, CarrotSafety in (union CarrotCore, CarrotUdp, { FlowAbsentNoClampTest });
+
+test tcFlowNonReliableIgnores [main = FlowNonReliableIgnoresTest]:
+  assert FlowNoQueueReject, CarrotSafety in (union CarrotCore, CarrotUdp, { FlowNonReliableIgnoresTest });
