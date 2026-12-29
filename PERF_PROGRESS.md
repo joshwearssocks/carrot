@@ -187,3 +187,39 @@ cwnd in the hundreds). Next levers: sendmmsg/GRO-style multi-frame
 datagrams (batch_enabled exists — batch small frames per datagram),
 larger in-flight so the wire never quiets between bursts, and
 ethtool/coalescing inspection (needs ethtool install or root).
+
+## Session 5 (instrumented deep dive, wired zen→ai, 20 MB)
+
+Best wired sync now ~505–517 Mbps (session start 220); bench reliable 360; TCP 935.
+
+### Measurements (CARROT_PROF phase timers + histograms)
+- Sender loop: ~55% idle; admits ~1.6/pass; sendto 3.3 µs/frame; break counters:
+  window-full 4298, pacer 558 → admission is window/ACK-clock limited, NOT pacer.
+- Receiver loop: ~46% idle; receive_frame ~3 µs/frame; NOT CPU bound.
+- NIC tx_bytes during transfer = 21.4 MB for 20 MB file → zero duplication; wire idle ~40%.
+- ACK arrival gaps at sender: 1272/1456 gaps in 100–200 µs (median ~140 µs).
+- Data arrival gaps at receiver: bimodal 8–16 µs and 16–32 µs — bursty.
+- SO_BUSY_POLL (100/200 µs): no effect (packets arrive in socket queue; gap is upstream).
+- tx-udp-segmentation: off [fixed] on zen NIC — no HW USO.
+- Ethernet pause frames: zero counters both ends.
+- softnet time_squeeze: no growth on flow cores.
+
+### Leading theory (unproven — requires root to test)
+Adaptive RX interrupt coalescing on both NICs inserts ~100–140 µs per burst.
+Carrot's ACK-closed flow control makes that coalescing delay the round-trip clock
+(window×ACK releases can never beat the moderation timer). TCP hides it with
+pipeline depth + continuous wire busy → moderation collapses to minimum.
+TODO next session (needs root on ai and zen):
+  ethtool -C <if> adaptive-rx off rx-usecs 1   → if sync jumps to ~800+, theory confirmed.
+If confirmed, mitigation directions: bigger windows + denser ACKs (pipeline past the
+quantum), or documented transport guidance (disable adaptive moderation for Carrot hosts).
+
+### Code changes this session (committed aa0d823)
+- prof module (phase timers, env-gated), ackgap/dataarrival histograms.
+- SO_BUSY_POLL option (CARROT_BUSY_POLL_US) in carrot-udp + sync.
+- Pacer token-bucket catch-up (bank ≤64 slots; removes 1-frame-per-loop serialization).
+- CORE_MAX_WINDOW 120, core generic 256.
+
+### Cleanup before PR
+- REMOVE: prof module, histograms, prof_break counters, pacer dump, CARROT_DRAIN_END/TRACE leftovers.
+- KEEP: busy-poll option (harmless, useful), token-bucket pacer, window caps.
