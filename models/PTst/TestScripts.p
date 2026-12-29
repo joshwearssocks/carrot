@@ -236,3 +236,25 @@ test tcFlowAbsentNoClamp [main = FlowAbsentNoClampTest]:
 
 test tcFlowNonReliableIgnores [main = FlowNonReliableIgnoresTest]:
   assert FlowNoQueueReject, CarrotSafety in (union CarrotCore, CarrotUdp, { FlowNonReliableIgnoresTest });
+
+// Geometry scenarios for D5/D6/D7 (repair pacing, slow-start, buffer-derived
+// configuration), 2026-07 kernel-TX-stuffing session.
+test tcGeomSlowStart [main = GeomSlowStartTest]:
+  assert WindowWithinBounds, WindowDoublesOnCleanPeriods, WindowReachesCap,
+    ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { GeomSlowStartTest });
+
+test tcGeomStallPacing [main = GeomStallPacingTest]:
+  assert RepairPeriodBudget, WindowWithinBounds, NoBufferDrop,
+    ManyToManyProgress, CarrotSafety in (union CarrotCore, CarrotUdp, { GeomStallPacingTest });
+
+test tcGeomUnsafeOverflow [main = GeomUnsafeOverflowTest]:
+  assert BufferDropObserved, ManyToManyProgress, RepairPeriodBudget, WindowWithinBounds,
+    CarrotSafety in (union CarrotCore, CarrotUdp, { GeomUnsafeOverflowTest });
+
+test tcGeomSafeDerived [main = GeomSafeDerivedTest]:
+  assert NoBufferDrop, ManyToManyProgress, RepairPeriodBudget, WindowWithinBounds,
+    CarrotSafety in (union CarrotCore, CarrotUdp, { GeomSafeDerivedTest });
+
+test tcGeomLateBeyondWindow [main = GeomLateBeyondWindowTest]:
+  assert DeclaresGap, ManyToManyProgress, CarrotSafety in
+    (union CarrotCore, CarrotUdp, { GeomLateBeyondWindowTest });

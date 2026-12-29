@@ -106,9 +106,9 @@ machine UdpTransport {
       MaybeReady();
     }
 
-    on eSetBuffers do (configuration: (capacity: int)) {
-      assert configuration.capacity >= 0, "Buffer capacity must be non-negative";
-      bufCapacity = configuration.capacity;
+    on eSetBuffers do (frames: int) {
+      assert frames >= 0, "Buffer capacity must be non-negative";
+      bufCapacity = frames;
     }
 
     on eSetStall do (request: (dest: int, stalled: bool)) {
@@ -155,6 +155,10 @@ machine UdpTransport {
     on eMarker do (ignored: int) { }
 
     on eScenarioEnd do (ignored: int) { }
+
+    on eTransportProbe do (observer: machine) {
+      send observer, eTransportProbeAck;
+    }
   }
 
   fun MaybeReady() {

@@ -209,8 +209,12 @@ event eExpectReleases: int;
 event eBufDrop: (dest: int, origin: int);
 event eRepairPeriod: (origin: int, repairs: int, budget: int);
 event eWindowUpdate: (origin: int, effective: int, floorBound: int, cap: int);
-event eSetBuffers: (capacity: int);
+event eSetBuffers: int;
 event eBufferIn: (wire: tWireDatagram, origin: int);
+// Deterministic phase synchronization: the transport acknowledges a probe
+// strictly after processing all earlier test-machine commands (per-pair FIFO).
+event eTransportProbe: machine;
+event eTransportProbeAck;
 
 event eSetStall: (dest: int, stalled: bool);
 event eDrainBuffers: (dest: int, credit: int);
