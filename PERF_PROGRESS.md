@@ -242,3 +242,37 @@ Open item (next session, needs root): adaptive-RX-coalescing experiment
 transport guidance and/or restructure flow control to pipeline past the
 ~140 µs moderation quantum (window ≥ BDP×2 + ACK cadence independent of
 release granularity).
+
+## Session 6 (iperf3 comparison + kernel-TX stuffing attempt)
+
+iperf3 -u -b 0 = 956 Mbps: blocking-write loop, zero pacing, NO feedback
+path at all — same instrument class as bench rx-mode (774 zen->ai today,
+910 ai->zen). Reliable Carrot must keep the ACK loop, so the honest
+comparison remains sync 502 vs TCP 936.
+
+Stuffing the kernel TX buffer (window >284 frames = 416 KB) FAILED and
+revealed a hard stability boundary:
+
+  ring↑ -> retry storm↑ -> receiver stall -> rcvbuf(416 KB, kernel cap
+  without root) drains in 3.5 ms at 950 Mbps -> kernel drop bursts of
+  thousands of frames -> hole span > reorder_window -> R2 declare-and-
+  advance discards the hole permanently -> sender retries the frozen ring
+  forever (measured: 308k retries, receiver 7.5M RcvbufErrors, digest
+  impossible). Collapse at win 256; stable at win 120 (502 Mbps).
+
+Historical note: every prior "retry-window 240" run was clamped to 120 by
+CORE_MAX_WINDOW; effective window >120 has never worked in sync.
+
+Core semantics verified by new tests (crates/carrot-core/tests/hole_repro.rs):
+- within-window head-hole refill by a late retry cascades correctly;
+- beyond-window arrivals are declared lost (R2) and late retries are then
+  backward-dropped — by design.
+
+Path forward to 900 Mbps goodput (needs human/spec review, AGENTS.md):
+1. Window slow-start (TCP-style): start small, grow on ACK evidence so a
+   cold start can never out-run the receiver's buffering.
+2. Rate-limit retransmissions (e.g. <=25% of pacer rate) so a storm can
+   never out-rate the receiver.
+3. Larger socket buffers via documented sysctl (root) for bulk deployments.
+4. Then window >284 becomes safe and TX stuffing can keep the wire busy
+   the way iperf3 does.
