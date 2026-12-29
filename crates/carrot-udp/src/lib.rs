@@ -532,8 +532,7 @@ impl UdpTransport {
     /// bypassing interrupt coalescing latency (no root required).
     pub fn set_busy_poll(&self, duration: Duration) -> Result<(), UdpError> {
         const SO_BUSY_POLL: libc::c_int = 75;
-        let usecs = libc::c_int::try_from(duration.as_micros().min(u32::MAX as u128 as u128) as u32)
-            .unwrap_or(i32::MAX);
+        let usecs = libc::c_int::try_from(duration.as_micros().min(u32::MAX as u128)).unwrap_or(i32::MAX);
         let rc = unsafe {
             libc::setsockopt(
                 self.socket.as_raw_fd(),

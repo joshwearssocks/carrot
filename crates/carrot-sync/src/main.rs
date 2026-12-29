@@ -617,142 +617,6 @@ fn hybrid_flush_gate() -> Duration {
     });
     Duration::from_micros(us.max(1))
 }
-
-mod prof {
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-    use std::sync::OnceLock;
-    use std::time::{Duration, Instant};
-    pub const NAMES: [&str; 12] = [
-        "recv", "wire_copy", "decode+core", "drain_events", "poll", "flush_core", "send", "admit",
-        "decode", "receive_frame", "service_total", "role_other",
-    ];
-    pub struct Slots([AtomicU64; 12]);
-    pub fn enabled() -> bool {
-        static ON: OnceLock<bool> = OnceLock::new();
-        *ON.get_or_init(|| std::env::var("CARROT_PROF").is_ok())
-    }
-    pub fn slots() -> &'static Slots {
-        static S: OnceLock<Slots> = OnceLock::new();
-        S.get_or_init(|| Slots([const { AtomicU64::new(0) }; 12]))
-    }
-    pub fn add(slot: usize, from: Instant) {
-        if enabled() {
-            slots().0[slot].fetch_add(from.elapsed().as_nanos() as u64, Ordering::Relaxed);
-        }
-    }
-    pub fn dump(role: &str) {
-        if !enabled() {
-            return;
-        }
-        let mut total = 0u128;
-        let mut parts = Vec::new();
-        for (name, counter) in NAMES.iter().zip(slots().0.iter()) {
-            let v = counter.swap(0, Ordering::Relaxed);
-            total += v as u128;
-            parts.push(format!("{name}={:.1}ms", v as f64 / 1e6));
-        }
-        eprintln!("PROF {role} total={:.1}ms {}", total as f64 / 1e6, parts.join(" "));
-    }
-}
-
-fn ack_gap_hist_data(gap: Option<Instant>) {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static HIST: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
-    static LAST: std::sync::OnceLock<std::sync::Mutex<Option<Instant>>> = std::sync::OnceLock::new();
-    if !prof::enabled() {
-        return;
-    }
-    let now = Instant::now();
-    let m = LAST.get_or_init(Default::default);
-    let mut last = m.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(prev) = *last {
-        let g = now.duration_since(prev);
-        let bucket = match g {
-            g if g < Duration::from_micros(8) => 0,
-            g if g < Duration::from_micros(16) => 1,
-            g if g < Duration::from_micros(32) => 2,
-            g if g < Duration::from_micros(64) => 3,
-            g if g < Duration::from_micros(128) => 4,
-            g if g < Duration::from_micros(256) => 5,
-            g if g < Duration::from_micros(1000) => 6,
-            _ => 7,
-        };
-        HIST[bucket].fetch_add(1, Ordering::Relaxed);
-    }
-    *last = Some(now);
-    if gap.is_none() {
-        let names = ["<8", "8-16", "16-32", "32-64", "64-128", "128-256", "256u-1m", ">1m"];
-        let mut out = String::from("PROF dataarrival gap:");
-        for (n, c) in names.iter().zip(HIST.iter()) {
-            out.push_str(&format!(" {n}us={}", c.swap(0, Ordering::Relaxed)));
-        }
-        eprintln!("{out}");
-    }
-}
-
-fn ack_gap_hist(gap: Option<Instant>) {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static HIST: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
-    static LAST: std::sync::OnceLock<std::sync::Mutex<Option<Instant>>> = std::sync::OnceLock::new();
-    if !prof::enabled() {
-        return;
-    }
-    let now = Instant::now();
-    let m = LAST.get_or_init(Default::default);
-    let mut last = m.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(prev) = *last {
-        let g = now.duration_since(prev);
-        let bucket = match g {
-            g if g < Duration::from_micros(20) => 0,
-            g if g < Duration::from_micros(50) => 1,
-            g if g < Duration::from_micros(100) => 2,
-            g if g < Duration::from_micros(200) => 3,
-            g if g < Duration::from_micros(500) => 4,
-            g if g < Duration::from_micros(1000) => 5,
-            g if g < Duration::from_micros(5000) => 6,
-            _ => 7,
-        };
-        HIST[bucket].fetch_add(1, Ordering::Relaxed);
-    }
-    *last = Some(now);
-    if gap.is_none() {
-        let names = ["<20", "20-50", "50-100", "100-200", "200-500", "500u-1m", "1-5m", ">5m"];
-        let mut out = String::from("PROF ackgap:");
-        for (n, c) in names.iter().zip(HIST.iter()) {
-            out.push_str(&format!(" {n}us={}", c.swap(0, Ordering::Relaxed)));
-        }
-        eprintln!("{out}");
-    }
-}
-
-static BREAK_C: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
-
-fn prof_break(which: usize) {
-    if prof::enabled() {
-        BREAK_C[which].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
-fn prof_break_dump() {
-    if prof::enabled() {
-        use std::sync::atomic::Ordering;
-        static LAST: std::sync::OnceLock<std::sync::Mutex<std::time::Instant>> = std::sync::OnceLock::new();
-        let m = LAST.get_or_init(|| std::sync::Mutex::new(std::time::Instant::now()));
-        let mut last = m.lock().unwrap_or_else(|e| e.into_inner());
-        if last.elapsed() < std::time::Duration::from_millis(250) {
-            return;
-        }
-        *last = std::time::Instant::now();
-        eprintln!(
-            "PROF breaks queued={} window={} pacer={} admits={}",
-            BREAK_C[0].swap(0, Ordering::Relaxed),
-            BREAK_C[1].swap(0, Ordering::Relaxed),
-            BREAK_C[2].swap(0, Ordering::Relaxed),
-            BREAK_C[3].swap(0, Ordering::Relaxed),
-        );
-    }
-}
-
 fn unix_instant_floor() -> Instant {
     // Oldest observable instant for the thread-local scheduler memo.
     Instant::now() - Duration::from_secs(3_600)
@@ -802,7 +666,6 @@ fn service(
                 }
                 CoreEvent::Delivered(message) => {
                     signals.payload_received = true;
-                    ack_gap_hist_data(Some(Instant::now()));
                     on_payload(message.payload);
                 }
                 CoreEvent::DeliveredOwned(message) => {
@@ -826,14 +689,11 @@ fn service(
 
     let mut raw = [0u8; 2048];
     for _ in 0..64 {
-        let t = Instant::now();
         let datagram = match transport.receive_datagram(&mut raw) {
             Ok(Some(datagram)) => datagram,
             Ok(None) => break,
             Err(error) => return Err(error.to_string()),
         };
-        prof::add(0, t);
-        let t = Instant::now();
         let rx_ns = datagram.rx_ns;
         let length = datagram.bytes.len();
         let (_index, storage) = match wire_pool.alloc() {
@@ -845,17 +705,13 @@ fn service(
             }
         };
         storage[..length].copy_from_slice(datagram.bytes);
-        prof::add(1, t);
-        let t = Instant::now();
         let mut frames = [Frame::default(); 64];
-        let td = Instant::now();
         let decoded = carrot_core::codec::decode_datagram_into(
             &storage[..length],
             transport.batch_enabled(),
             transport.max_payload(),
             &mut frames,
         );
-        prof::add(8, td);
         match decoded {
             Ok(decoded) => {
                 for _ in 0..decoded.semantic_errors {
@@ -863,10 +719,8 @@ fn service(
                         .map_err(|error| error.to_string())?;
                 }
                 for frame in decoded.frames {
-                    let tf = Instant::now();
                     core.receive_frame(*frame, rx_ns)
                         .map_err(|error| error.to_string())?;
-                    prof::add(9, tf);
                 }
             }
             Err(error) => {
@@ -883,11 +737,6 @@ fn service(
                 core.note_frame_parse_error().ok();
             }
         }
-        if std::env::var("CARROT_DRAIN_END").is_ok() {
-            continue;
-        }
-        prof::add(2, t);
-        let t = Instant::now();
         // Drain immediately: one datagram can produce dozens of ACK events.
         drain_events(
             core,
@@ -897,10 +746,6 @@ fn service(
             &mut signals,
             gate,
         )?;
-        prof::add(3, t);
-    }
-    if std::env::var("CARROT_DRAIN_END").is_ok() {
-        drain_events(core, transport, out_wire, on_payload, &mut signals, gate)?;
     }
     // `retry_due` can emit one `Send` event per due entry in a single pass;
     // if that overflows the core event queue, drain and re-run the timer.
@@ -913,7 +758,6 @@ fn service(
         last_hybrid_flush = Instant::now();
         LAST_HYBRID_FLUSH.with(|c| c.set(Some(last_hybrid_flush)));
     }
-    let t = Instant::now();
     loop {
         match core.poll(unix_ns()) {
             Err(carrot_core::core::CoreError::EventQueueFull) => {
@@ -925,23 +769,16 @@ fn service(
             }
         }
     }
-    prof::add(4, t);
-    let t = Instant::now();
     drain_events(core, transport, out_wire, on_payload, &mut signals, gate)?;
-    prof::add(3, t);
     let mut batch = [Frame::default(); 256];
     let mut block_deadline = None::<Instant>;
     loop {
-        let t = Instant::now();
         let status = core.flush(&mut batch).map_err(|error| error.to_string())?;
-        prof::add(5, t);
         if status.sent == 0 {
             break;
         }
         signals.frames_consumed = true;
-        let t = Instant::now();
         let sent = transport.send_frames_routed(&batch[..status.sent], out_wire);
-        prof::add(6, t);
         match sent {
             Ok(_) => {}
             Err(carrot_udp::UdpError::WouldBlock) => {
@@ -1133,8 +970,6 @@ fn run_send(args: &SendArgs) -> i32 {
     let started = Instant::now();
     let mut phase = SenderPhase::Announce;
     let mut waiting_ok_since = None::<Instant>;
-    let mut last_prof = Instant::now();
-    let mut last_burst_dump = None::<Instant>;
     let mut prev_acks = 0u64;
     let mut pacer = Pacer::new(chunk_payload, args.common.rate_megabits_per_sec);
     let mut next_send = Instant::now();
@@ -1183,9 +1018,7 @@ fn run_send(args: &SendArgs) -> i32 {
         session.wire_pool.release_unused(&session.core);
         {
             let stats = session.core.observability_stats();
-        prof_break_dump();
         if stats.ack_received != prev_acks {
-            ack_gap_hist(Some(Instant::now()));
             prev_acks = stats.ack_received;
         }
             pacer.observe(stats.ack_received, stats.retries_sent);
@@ -1226,25 +1059,20 @@ fn run_send(args: &SendArgs) -> i32 {
                 }
             }
             SenderPhase::Streaming => {
-                let t = Instant::now();
-                let mut pass_admits = 0usize;
                 while enqueued_chunks < chunk_count {
                     let queued_full = session.core.queued_len()
                         >= session.core.config().queue_capacity.saturating_sub(1);
                     let window_full = session.core.retry_len() >= session.window;
                     if queued_full || window_full {
-                        prof_break(if queued_full { 0 } else { 1 });
                         break;
                     }
                     {
                         let now = Instant::now();
                         if now < next_send {
-                            prof_break(2);
                             break;
                         }
                         next_send += pacer.interval();
                     }
-                    prof_break(3);
                     let (_index, slot) = match session.pool.alloc() {
                         Ok(slot) => slot,
                         Err(_) => break,
@@ -1286,21 +1114,7 @@ fn run_send(args: &SendArgs) -> i32 {
                         return outcome.exit_code();
                     }
                     enqueued_chunks += 1;
-                    pass_admits += 1;
                     progress.update(base + want as u64, "streaming", false);
-                }
-                prof::add(7, t);
-                if prof::enabled() {
-                    static BURSTS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
-                    // 0: passes admitting 0, 1: 1-4, 2: 5-19, 3: >=20
-                    let bucket = match pass_admits { 0 => 0, 1..=4 => 1, 5..=19 => 2, _ => 3 };
-                    BURSTS[bucket].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    if last_burst_dump.map_or(true, |p| t.duration_since(p) >= Duration::from_millis(250)) {
-                        for (i, b) in BURSTS.iter().enumerate() {
-                            eprintln!("PROF burst bucket{i}={} ({})", b.swap(0, std::sync::atomic::Ordering::Relaxed), ["0","1-4","5-19",">=20"][i]);
-                        }
-                        last_burst_dump = Some(t);
-                    }
                 }
                 if enqueued_chunks >= chunk_count {
                     phase = SenderPhase::Drain;
@@ -1349,14 +1163,6 @@ fn run_send(args: &SendArgs) -> i32 {
         // without sleep latency. Only a fully idle phase may sleep, and
         // only until the next event; sleeping while in flight would
         // serialize the loop on the scheduler (~100 us per round).
-        if prof::enabled() && last_prof.elapsed() >= Duration::from_millis(250) {
-            prof::dump("send");
-            ack_gap_hist(None);
-            eprintln!("PROF pacer interval={:?} next_send_ahead={:?}",
-                pacer.interval(),
-                next_send.saturating_duration_since(Instant::now()));
-            last_prof = Instant::now();
-        }
         let in_flight = session.core.retry_len() > 0
             || session.core.queued_len() > 0
             || session.pool.in_use() > 0;
@@ -1438,7 +1244,6 @@ fn run_recv(args: &RecvArgs) -> i32 {
     let started = Instant::now();
     let mut active: Option<Active> = None;
     let mut progress: Option<Progress> = None;
-    let mut last_prof = Instant::now();
     // END handling and diagnostics span loop iterations: the verdict waits
     // for late retransmissions after FT_END until the file is complete or
     // the grace period expires.
@@ -1521,11 +1326,8 @@ fn run_recv(args: &RecvArgs) -> i32 {
                 Message::Ok { .. } | Message::Fail { .. } => {}
             }
         };
-        let tsvc = Instant::now();
-        let tsvc = Instant::now();
         let signals = match service(&mut session, &mut handler, &mut ControlGate::None) {
             Ok(signals) => {
-                prof::add(10, tsvc);
                 signals
             }
             Err(error) => {
@@ -1717,11 +1519,6 @@ fn run_recv(args: &RecvArgs) -> i32 {
                     break;
                 }
             }
-        }
-        if prof::enabled() && last_prof.elapsed() >= Duration::from_millis(250) {
-            prof::dump("recv");
-            ack_gap_hist_data(None);
-            last_prof = Instant::now();
         }
         // Busy-poll while a transfer is in flight (ACK turnaround latency
         // gates the sender's window); sleep while waiting for traffic.
