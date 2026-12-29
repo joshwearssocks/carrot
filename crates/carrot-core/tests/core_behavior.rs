@@ -1319,9 +1319,16 @@ fn ack_to(receiver: u16, sequence: u16) -> Frame<'static> {
     })
 }
 
-fn flush_all(core: &mut GeoCore<'_>) {
+fn flush_all(core: &mut GeoCore<'_>) -> Vec<u16> {
     let mut output = [Frame::default(); 24];
-    core.flush(&mut output).unwrap();
+    let status = core.flush(&mut output).unwrap();
+    output[..status.sent]
+        .iter()
+        .filter_map(|frame| match frame {
+            Frame::Data(data) => Some(data.sequence),
+            _ => None,
+        })
+        .collect()
 }
 
 fn drain_geo<'c>(core: &mut GeoCore<'c>) -> Vec<CoreEvent<'c, 128>> {
@@ -1337,19 +1344,19 @@ type GeoCore<'a> = Core<'a, 24, 2, 24, 128, 512>;
 #[test]
 fn slow_start_starts_at_floor_and_doubles_on_clean_periods() {
     let mut core = GeoCore::new(reliable_hybrid_config(8)).unwrap();
-    // Effective window starts at the floor (window/4 = 2).
+    // Effective window starts at the floor (window/4 = 2): queue admission is
+    // unrestricted, but only the floor's worth of frames egress.
     assert_eq!(core.observability_stats().effective_window, 2);
-    core.queue_message(b"aa", 0).unwrap();
-    core.queue_message(b"bb", 0).unwrap();
-    flush_all(&mut core);
-    assert!(core.queue_message(b"cc", 0).is_err());
+    for _ in 0..4 {
+        core.queue_message(b"aa", 0).unwrap();
+    }
+    assert_eq!(flush_all(&mut core), vec![0, 1]);
+    assert_eq!(flush_all(&mut core), Vec::<u16>::new()); // window exhausted
     // Clean periods (acknowledgement progress, no retransmissions) double.
     core.receive_frame(ack_to(2, 1), 10_000_001).unwrap();
     core.poll(10_000_001).unwrap();
     assert_eq!(core.observability_stats().effective_window, 4);
-    core.queue_message(b"cc", 0).unwrap();
-    core.queue_message(b"dd", 0).unwrap();
-    flush_all(&mut core);
+    assert_eq!(flush_all(&mut core), vec![2, 3]);
     core.receive_frame(ack_to(2, 3), 20_000_002).unwrap();
     core.poll(20_000_002).unwrap();
     assert_eq!(core.observability_stats().effective_window, 8);

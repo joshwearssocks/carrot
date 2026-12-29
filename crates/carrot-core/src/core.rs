@@ -764,9 +764,8 @@ impl<
         if track
             && self.config.retry_enabled()
             && self.config.strategy != ObservabilityStrategy::Rx
-            // D6: reliable admission gates on the slow-start effective
-            // window; non-reliable TX/hybrid keeps RETRY_WINDOW.
-            && (self.retry_len() + chunks > self.admission_window()
+            // R9 hard ring bound (D6 slow-start gates egress in flush, not here).
+            && (self.retry_len() + chunks > self.config.retry_window
                 || self.retry_len() + chunks > MAX_FRAMES)
         {
             return Err(CoreError::RetryWindowFull);
@@ -864,7 +863,14 @@ impl<
     /// R9: frames handed off by a successful flush transition `Queued -> Sent`
     /// and start their retry clock at the current time.
     pub fn flush(&mut self, out: &mut [Frame<'a>]) -> Result<FlushStatus, CoreError> {
-        let sent = self.queue_len.min(out.len());
+        // D6: slow-start gates EGRESS, not application admission. Queued
+        // frames stay in storage (like a TCP socket buffer) until the
+        // effective window has room for sent-but-unacknowledged data.
+        let mut sent = self.queue_len.min(out.len());
+        if self.config.reliable && self.config.retry_enabled() {
+            let sent_unacked = self.retry.iter().flatten().filter(|entry| entry.sent).count();
+            sent = sent.min(self.effective_window.saturating_sub(sent_unacked));
+        }
         for (index, slot) in out.iter_mut().enumerate().take(sent) {
             let frame = self.queue[index].take().expect("queued frame missing");
             if let Frame::Data(data) = frame {
