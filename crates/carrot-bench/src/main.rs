@@ -962,7 +962,9 @@ fn apply_flow_control<'a>(
             return Ok(false);
         }
         if core.retry_len() == previous_retry_len {
-            std::thread::sleep(Duration::from_millis(1));
+            // Spin for ACK arrivals; a 1 ms sleep would pace the reliable
+            // window on scheduler latency instead of feedback.
+            std::thread::yield_now();
         } else {
             std::thread::yield_now();
         }
@@ -1014,7 +1016,7 @@ fn queue_message_with_backpressure<'a>(
                         note_backpressure_drop(endpoint.metrics(), message);
                         return Ok(());
                     }
-                    std::thread::sleep(Duration::from_millis(1));
+                    std::thread::yield_now();
                 }
             }
         };
@@ -1042,7 +1044,9 @@ fn queue_message_with_backpressure<'a>(
                 let previous_retry_len = core.retry_len();
                 poll_endpoint(endpoint, core, transport, out, frames, wire_arena)?;
                 if core.retry_len() == previous_retry_len {
-                    std::thread::sleep(Duration::from_millis(1));
+                    // Spin for ACK-driven release; sleeping 1 ms would pace
+                    // the reliable window on scheduler latency.
+                    std::thread::yield_now();
                 } else {
                     std::thread::yield_now();
                 }
@@ -1093,7 +1097,7 @@ fn flush_core_destination(
                     if attempts >= 1000 {
                         return Err(error);
                     }
-                    std::thread::sleep(Duration::from_millis(1));
+                    std::thread::yield_now();
                 }
                 Err(error) => return Err(error),
             }
@@ -1253,7 +1257,7 @@ fn collect_acks<'a>(
             core.poll(unix_ns()).map_err(|error| error.to_string())?;
             drain_receiver_events(core, transport, out, state)?;
             if !poll_receiver(core, transport, out, frames, wire_arena, state)? {
-                std::thread::sleep(Duration::from_millis(1));
+                std::thread::yield_now();
             }
         }
         return Ok(());
@@ -1262,7 +1266,7 @@ fn collect_acks<'a>(
     let track_acks = core.config().strategy != carrot_core::config::ObservabilityStrategy::Rx;
     while Instant::now() < deadline && (track_acks || core.retry_len() > 0) {
         if !poll_receiver(core, transport, out, frames, wire_arena, state)? {
-            std::thread::sleep(Duration::from_millis(1));
+            std::thread::yield_now();
         }
     }
     Ok(())
@@ -2078,7 +2082,7 @@ fn run_sender(cli: &Cli, max_payload: usize) -> Result<(), String> {
                 &mut frames,
                 &mut wire_arena,
             )?;
-            std::thread::sleep(Duration::from_millis(1));
+            std::thread::yield_now();
         }
     }
     core.flush_hybrid_acks()

@@ -132,3 +132,58 @@ jumbo MTU (needs root on ai/zen; bench proved 910 at MTU1500 is
 reachable by RX-only) or multi-frame batch datagrams at larger
 MAX_FRAME_DATA. Window tuning is NOT the lever; the app/core must
 process frames faster per release round.
+
+## Sleep/wait audit (session 4) — "sleeps only for feedback-based pacing"
+
+Inventory of every sleep in the workspace, classified, and the fixes:
+
+carrot-sync (all hot-path sleeps removed):
+| site | was | now |
+| --- | --- | --- |
+| deliver_reply grace pump | sleep 2 ms/pass | yield spin to deadline |
+| deliver_reply drain | sleep 200 us/pass | yield spin to deadline |
+| send_control WouldBlock | sleep (200+attempt) us x500 | yield spin to 5 ms, then drop (control is regenerable) |
+| flush WouldBlock | sleep 200 us/spin | yield spin to 10 s absolute deadline |
+| sender loop tail | sleep unless Streaming | yield while streaming OR any frame in flight (retry/queued/pool); sleep 100 us only fully idle |
+| receiver loop tail | (session 3) | busy while transfer hot; idle sleep kept |
+| hybrid ACK flush gate | 2 ms aggregation window | kept — ACK aggregation, not a thread sleep |
+
+carrot-bench (data-path waits -> yields):
+| site | was | now |
+| --- | --- | --- |
+| RetryWindowFull wait x2 | sleep 1 ms when no progress | yield spin |
+| payload-pool exhaustion | sleep 1 ms | yield spin |
+| flush WouldBlock | sleep 1 ms | yield spin |
+| reliable teardown drains x2 | sleep 1 ms | yield spin |
+| stats-collection ack wait | sleep 1 ms | yield spin |
+Kept (legit): --rate target pacing, START/STOP/STATS retransmit spacing,
+broadcast schedule, ID negotiation retry spacing, inter-test discard
+poll, idle receive wait.
+
+carrot-core: no sleeps (no_std). carrot-udp: no sleeps; 100 ms recv
+timeout is the blocking-mode default only (sync uses non-blocking).
+
+Results (20 MB, digests ok):
+- bench reliable-hybrid: 325-335 -> 358-360 Mbps (1ms window-pacing
+  sleep was the sender's release cadence there).
+- sync wired: 220 (unchanged — sync's sleeps were not firing wired;
+  the spin loops were already hot).
+- sync WiFi: ai->kube 58.1, kube->ai 63.1 Mbps (up from 55.4/58.0).
+
+Deeper finding (corrects session 3!): the xfer script had dropped all
+receiver CLI args, so earlier "window/interval don't matter" runs all
+tested receiver interval=10/window=20. Re-run with args applied:
+- ACK frequency is essentially free: interval 1 = 14077 ACKs at the
+  SAME 219.7 Mbps as interval 10 (TCP-like dense ACK confirmed fine).
+- interval 30/64 on both ends HURTS (95 Mbps): with release
+  granularity larger than the loop round, transfers chunk on the
+  2 ms flush cadence instead of the interval path.
+- MAX_FRAMES 256 -> 64: still 221; scan cost is dead.
+Remaining gap to TCP is now the 52-65 us ACK round itself while both
+processes spin at 100% CPU: burst-then-wait wire pattern lets NIC
+interrupt coalescing/NAPI-idle batching insert ~50 us per round.
+TCP avoids this by keeping the NIC continuously busy (TSO/GRO and a
+cwnd in the hundreds). Next levers: sendmmsg/GRO-style multi-frame
+datagrams (batch_enabled exists — batch small frames per datagram),
+larger in-flight so the wire never quiets between bursts, and
+ethtool/coalescing inspection (needs ethtool install or root).

@@ -21,10 +21,10 @@ use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-type SyncCore<'a> = Core<'a, 256, 8, 128, 256, 4096>;
+type SyncCore<'a> = Core<'a, 64, 8, 128, 256, 4096>;
 
 const CORE_QUEUE_CAPACITY: usize = 512;
-const CORE_MAX_WINDOW: usize = 128;
+const CORE_MAX_WINDOW: usize = 32;
 /// Reply (`FT_OK`/`FT_FAIL`) drain bound: keep pumping retransmissions
 /// until the sender's core acknowledges them.
 const REPLY_DRAIN_SECS: u64 = 10;
@@ -364,10 +364,12 @@ impl Session {
         // few retry periods so the reply itself is retransmitted into the
         // likely loss cases, then exit.
         if !wait_for_ack {
+            // Spin (no sleep): the reply must retransmit promptly; a 2 ms
+            // sleep per pass would starve the retry cadence.
             let grace = Instant::now() + Duration::from_millis(300);
             while Instant::now() < grace {
                 let _ = service(self, &mut |_payload| {}, &mut ControlGate::None);
-                std::thread::sleep(Duration::from_millis(2));
+                std::thread::yield_now();
             }
             return Outcome::Ok;
         }
@@ -380,7 +382,7 @@ impl Session {
                 return Outcome::Timeout;
             }
             progress.update(0, "reply", false);
-            std::thread::sleep(Duration::from_micros(200));
+            std::thread::yield_now();
         }
         Outcome::Ok
     }
@@ -561,16 +563,19 @@ fn send_control(
     frames: &[Frame],
     out_wire: &mut [u8],
 ) -> Result<(), String> {
-    for attempt in 0..500 {
+    let deadline = Instant::now() + Duration::from_millis(5);
+    loop {
         match transport.send_frames_routed(frames, out_wire) {
             Ok(_) => return Ok(()),
             Err(carrot_udp::UdpError::WouldBlock) => {
-                std::thread::sleep(Duration::from_micros(200 + attempt));
+                if Instant::now() >= deadline {
+                    return Ok(());
+                }
+                std::thread::yield_now();
             }
             Err(error) => return Err(error.to_string()),
         }
     }
-    Ok(())
 }
 
 fn loop_sleep_us(default: u64) -> Option<Duration> {
@@ -580,10 +585,10 @@ fn loop_sleep_us(default: u64) -> Option<Duration> {
     (us > 0).then(|| Duration::from_micros(us))
 }
 
-fn sender_loop_sleep(streaming: bool) -> Option<Duration> {
+fn sender_loop_sleep(hot: bool) -> Option<Duration> {
     match std::env::var("CARROT_LOOP_SLEEP_US") {
         Ok(v) => v.parse::<u64>().ok().filter(|us| *us > 0).map(Duration::from_micros),
-        Err(_) if streaming => None,
+        Err(_) if hot => None,
         _ => Some(Duration::from_micros(100)),
     }
 }
@@ -756,7 +761,7 @@ fn service(
     }
     drain_events(core, transport, out_wire, on_payload, &mut signals, gate)?;
     let mut batch = [Frame::default(); 256];
-    let mut block_spins = 0usize;
+    let mut block_deadline = None::<Instant>;
     loop {
         let status = core.flush(&mut batch).map_err(|error| error.to_string())?;
         if status.sent == 0 {
@@ -766,11 +771,15 @@ fn service(
         match transport.send_frames_routed(&batch[..status.sent], out_wire) {
             Ok(_) => {}
             Err(carrot_udp::UdpError::WouldBlock) => {
-                block_spins += 1;
-                if block_spins > 50_000 {
+                // Spin (yield) for socket buffer space; sleeping here would
+                // stall the event loop that also drains incoming ACKs.
+                let until = block_deadline
+                    .get_or_insert_with(|| Instant::now() + Duration::from_secs(10));
+                if Instant::now() >= *until {
                     return Err("send buffer stalled for 10 s".into());
                 }
-                std::thread::sleep(Duration::from_micros(200));
+                std::thread::yield_now();
+                continue;
             }
             Err(error) => return Err(error.to_string()),
         }
@@ -1134,10 +1143,15 @@ fn run_send(args: &SendArgs) -> i32 {
                 break;
             }
         }
-        // Busy-poll while streaming: window releases arrive via ACKs and
-        // must be picked up without sleep-latency (microseconds matter at
-        // bulk rates). Idle phases keep the modest sleep.
-        match sender_loop_sleep(matches!(phase, SenderPhase::Streaming)) {
+        // Busy-poll whenever the transfer is hot (streaming or frames in
+        // flight): window releases arrive via ACKs and must be picked up
+        // without sleep latency. Only a fully idle phase may sleep, and
+        // only until the next event; sleeping while in flight would
+        // serialize the loop on the scheduler (~100 us per round).
+        let in_flight = session.core.retry_len() > 0
+            || session.core.queued_len() > 0
+            || session.pool.in_use() > 0;
+        match sender_loop_sleep(matches!(phase, SenderPhase::Streaming) || in_flight) {
             Some(d) => std::thread::sleep(d),
             None => std::thread::yield_now(),
         }
