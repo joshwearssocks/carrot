@@ -21,10 +21,11 @@ use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-type SyncCore<'a> = Core<'a, 256, 8, 128, 256, 4096>;
+type SyncCore<'a> = Core<'a, 256, 8, 512, 256, 4096>;
 
 const CORE_QUEUE_CAPACITY: usize = 512;
 const CORE_MAX_WINDOW: usize = 120;
+const CORE_MAX_DELIVERED: usize = 512;
 /// Reply (`FT_OK`/`FT_FAIL`) drain bound: keep pumping retransmissions
 /// until the sender's core acknowledges them.
 const REPLY_DRAIN_SECS: u64 = 10;
@@ -236,7 +237,11 @@ fn open_session(common: &CommonArgs, id_default: u16) -> Result<Session, Outcome
     // A chunk payload keeps its pool slot until the core releases it; the
     // worst case holds `retry_window + queue_capacity` distinct payloads
     // (spec §6 sizing guidance).
+    // Normative invariant: the receiver's gap window is exactly 2x the
+    // sender's retry window; delivered/gap tracking capacity must hold it
+    // with headroom, or over-report NACK storms collapse the transfer.
     window = window.min(CORE_MAX_WINDOW);
+    const { assert!(CORE_MAX_DELIVERED >= 2 * CORE_MAX_WINDOW + 16, "receiver gap tracking too small for window") };
     window = window.min(slots.saturating_sub(CORE_QUEUE_CAPACITY + 8));
     if window < 16 {
         return Err(io(format!(
