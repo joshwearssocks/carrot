@@ -46,6 +46,8 @@ pub struct Metrics {
     pub expected_messages: Option<u64>,
     pub expected_bytes: Option<u64>,
     pub highest_sequence: Option<u64>,
+    /// Set when STOP was received; forces the final expected-count baseline.
+    complete: bool,
     pub first_data_rx_ns: Option<u64>,
     pub last_data_rx_ns: Option<u64>,
     seen: HashSet<(u16, u64)>,
@@ -137,6 +139,7 @@ impl Metrics {
             expected_messages: None,
             expected_bytes: None,
             highest_sequence: None,
+            complete: false,
             first_data_rx_ns: None,
             last_data_rx_ns: None,
             seen: HashSet::new(),
@@ -184,6 +187,7 @@ impl Metrics {
             }
             MessageType::Stop => {
                 self.stop_missing = false;
+                self.complete = true;
                 self.expected_messages = Some(message.total_messages as u64);
                 self.expected_bytes = Some(message.total_bytes);
             }
@@ -337,21 +341,44 @@ impl Metrics {
             .sum()
     }
 
+    /// Baseline the sender appears to have transmitted so far: the observed
+    /// per-sender sequence high-water mark.
+    fn send_high_water(&self) -> u64 {
+        if self.highest_by_sender.is_empty() {
+            self.highest_sequence.map_or(0, |sequence| sequence + 1)
+        } else {
+            self.highest_by_sender
+                .values()
+                .map(|sequence| sequence.saturating_add(1))
+                .sum()
+        }
+    }
+
     pub fn summary(&self, elapsed_seconds: f64) -> Summary {
-        let expected = self
-            .expected_messages
-            .filter(|expected| *expected > 0)
-            .unwrap_or_else(|| {
-                if self.highest_by_sender.is_empty() {
-                    self.highest_sequence.map_or(0, |sequence| sequence + 1)
-                } else {
-                    self.highest_by_sender
-                        .values()
-                        .map(|sequence| sequence.saturating_add(1))
-                        .sum()
-                }
-            });
+        self.summary_inner(elapsed_seconds, false)
+    }
+
+    /// Final-report summary: the run is over, so the explicit START/STOP
+    /// expected count is authoritative and a shortfall is real loss.
+    pub fn summary_final(&self, elapsed_seconds: f64) -> Summary {
+        self.summary_inner(elapsed_seconds, true)
+    }
+
+    fn summary_inner(&self, elapsed_seconds: f64, force_complete: bool) -> Summary {
         let explicit_expected = self.expected_messages.filter(|expected| *expected > 0);
+        // Periodic rows must not count the not-yet-sent tail as loss: while
+        // the transfer is still in flight the loss baseline is the observed
+        // send high-water mark, not the final expected count. Completion is
+        // a received STOP, delivery of every expected message, or the
+        // caller's final-report context.
+        let complete = force_complete
+            || self.complete
+            || explicit_expected.is_some_and(|total| self.messages_received >= total);
+        let expected = match explicit_expected {
+            Some(total) if complete => total,
+            Some(total) => self.send_high_water().min(total),
+            None => self.send_high_water(),
+        };
         let sequence_lost = expected.saturating_sub(self.messages_received);
         let tracked_gaps = if self.track_gaps {
             self.tracked_gap_messages()
@@ -567,5 +594,73 @@ mod tests {
         assert_eq!(summary.goodput_mbps, 0.000064);
         assert_eq!(summary.latency_p95_us, Some(4000));
         assert_eq!(summary.latency_p99_us, Some(4000));
+    }
+}
+
+#[cfg(test)]
+mod inflight_tests {
+    use super::*;
+
+    fn data_message<'a>(sequence: u64, payload: &'a [u8]) -> BenchMessage<'a> {
+        BenchMessage {
+            message_type: MessageType::Data,
+            test_id: 1,
+            message_sequence: sequence,
+            total_messages: 0,
+            total_bytes: 0,
+            payload,
+        }
+    }
+
+    #[test]
+    fn in_flight_rows_do_not_count_unsent_tail_as_loss() {
+        let mut metrics = Metrics::new(false);
+        metrics.expected_messages = Some(1000);
+        // 100 of 1000 delivered, contiguous from zero.
+        for sequence in 0..100u64 {
+            let message = data_message(sequence, b"x");
+            metrics.record_data_from(2, &message, 0, 0);
+        }
+        let interim = metrics.summary(1.0);
+        assert_eq!(interim.lost_messages, 0);
+        assert!(interim.loss_ratio_valid);
+        assert_eq!(interim.loss_ratio, 0.0);
+
+        // A real hole below the high-water mark is visible mid-run.
+        let message = data_message(101, b"x");
+        metrics.record_data_from(2, &message, 0, 0);
+        let interim = metrics.summary(1.0);
+        assert_eq!(interim.lost_messages, 1);
+        // Baseline is the send high-water mark (102), not 1000.
+        assert!(interim.loss_ratio > 0.005 && interim.loss_ratio < 0.02);
+
+        // Before completion the final count still must not swamp the row.
+        metrics.expected_messages = Some(1000);
+        let interim = metrics.summary(1.0);
+        assert!(interim.loss_ratio < 0.02);
+
+        // Final report: the explicit expected count is authoritative.
+        let final_summary = metrics.summary_final(1.0);
+        assert_eq!(final_summary.lost_messages, 899); // 101 sent-through + tail
+        assert!(final_summary.loss_ratio > 0.85);
+    }
+
+    #[test]
+    fn stop_control_marks_completion_for_the_expected_baseline() {
+        let mut metrics = Metrics::new(false);
+        let mut start = data_message(0, b"");
+        start.message_type = MessageType::Start;
+        start.total_messages = 10;
+        metrics.record_control(&start);
+        for sequence in 0..5u64 {
+            let message = data_message(sequence, b"x");
+            metrics.record_data_from(2, &message, 0, 0);
+        }
+        assert_eq!(metrics.summary(1.0).lost_messages, 0);
+        let mut stop = data_message(0, b"");
+        stop.message_type = MessageType::Stop;
+        stop.total_messages = 10;
+        metrics.record_control(&stop);
+        assert_eq!(metrics.summary(1.0).lost_messages, 5);
     }
 }

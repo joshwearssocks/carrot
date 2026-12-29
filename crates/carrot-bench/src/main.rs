@@ -1427,7 +1427,7 @@ fn print_server_aggregate(summary: &Summary) {
     );
 }
 
-fn receiver_summary(state: &ReceiverState) -> Summary {
+fn receiver_summary(state: &ReceiverState, complete: bool) -> Summary {
     let elapsed = match (
         state.metrics.first_data_rx_ns,
         state.metrics.last_data_rx_ns,
@@ -1435,11 +1435,15 @@ fn receiver_summary(state: &ReceiverState) -> Summary {
         (Some(first), Some(last)) if last > first => (last - first) as f64 / 1_000_000_000.0,
         _ => state.started.elapsed().as_secs_f64(),
     };
-    state.metrics.summary(elapsed)
+    if complete {
+        state.metrics.summary_final(elapsed)
+    } else {
+        state.metrics.summary(elapsed)
+    }
 }
 
-fn print_receiver_summary(state: &ReceiverState, json: bool) {
-    let summary = receiver_summary(state);
+fn print_receiver_summary(state: &ReceiverState, json: bool, complete: bool) {
+    let summary = receiver_summary(state, complete);
     if json {
         let mut value = serde_json::to_value(summary).unwrap();
         value["role"] = serde_json::json!("server");
@@ -1472,7 +1476,7 @@ fn stats_message(
     state: &ReceiverState,
     arena: &mut Arena,
 ) -> Result<BenchMessage<'static>, String> {
-    let stats = aggregate_from_summary(&receiver_summary(state));
+    let stats = aggregate_from_summary(&receiver_summary(state, true));
     let bytes = arena
         .alloc(AGGREGATE_STATS_LEN)
         .map_err(|_| "benchmark arena is full".to_string())?;
@@ -1590,7 +1594,7 @@ fn print_sender_summary(
     } else {
         0.0
     };
-    let local_summary = metrics.summary(elapsed);
+    let local_summary = metrics.summary_final(elapsed);
     let mut rtt_servers: Vec<_> = metrics.rtt_samples.iter().collect();
     rtt_servers.sort_by_key(|(server_id, _)| **server_id);
     let mut aggregate_servers: Vec<_> = metrics.aggregates.iter().collect();
@@ -2252,7 +2256,7 @@ fn finalize_duration<'a>(
         state,
         Duration::from_millis(50),
     )?;
-    print_receiver_summary(state, cli.json);
+    print_receiver_summary(state, cli.json, true);
     if let Some(test_id) = state.test_id {
         state.last_stop = Some((test_id, Instant::now()));
     }
@@ -2412,7 +2416,7 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
         if cli.timeout_secs > 0 && server_started.elapsed() >= Duration::from_secs(cli.timeout_secs)
         {
             if state.test_active {
-                print_receiver_summary(&state, cli.json);
+                print_receiver_summary(&state, cli.json, true);
             }
             break;
         }
@@ -2524,7 +2528,7 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
                         &mut state,
                         Duration::from_millis(50),
                     )?;
-                    print_receiver_summary(&state, cli.json);
+                    print_receiver_summary(&state, cli.json, true);
                     // Do not reset the core sequence state until late control
                     // retransmissions have been drained. In particular, a
                     // duplicate STOP after an immediate read-mode reset looks
@@ -2602,9 +2606,9 @@ fn run_receiver(cli: &Cli, max_payload: usize) -> Result<(), String> {
             )
         {
             if cli.json {
-                print_receiver_summary(&state, true);
+                print_receiver_summary(&state, true, false);
             } else {
-                print_server_row(&receiver_summary(&state));
+                print_server_row(&receiver_summary(&state, false));
             }
             last_report = Instant::now();
         }
