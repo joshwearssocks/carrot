@@ -714,15 +714,15 @@ machine ReceiverStaleTest {
 // ACK matching releases every frame exactly once, and released frames are
 // never retransmitted by later polls.
 machine InitialSeqAccountingTest {
+  var transport2: UdpTransport;
+  var sender2: CoreNode;
+  var i2: int;
+
   start state Init {
     entry {
-      var transport: UdpTransport;
-      var sender: CoreNode;
-      var receiver: CoreNode;
       var senderConfig: tCarrotConfig;
       var receiverConfig: tCarrotConfig;
-      var i: int;
-      transport = new UdpTransport((mtu = 256, batchEnabled = false, dropEnabled = false));
+      transport2 = new UdpTransport((mtu = 256, batchEnabled = false, dropEnabled = false));
       senderConfig = CarrotDefaultConfig(1);
       senderConfig.strategy = TX_STRATEGY;
       senderConfig.retryEnabled = true;
@@ -735,34 +735,52 @@ machine InitialSeqAccountingTest {
       receiverConfig.strategy = HYBRID_STRATEGY;
       receiverConfig.hybridAckInterval = 1;
       receiverConfig.initialSequence = 65534;
-      sender = new CoreNode((config = senderConfig, transport = transport));
-      receiver = new CoreNode((config = receiverConfig, transport = transport));
-      WaitForTransport(transport, this);
+      sender2 = new CoreNode((config = senderConfig, transport = transport2));
+      new CoreNode((config = receiverConfig, transport = transport2));
+      WaitForTransport(transport2, this);
       announce eExpectDeliveries, 3;
-      i = 0;
-      while (i < 3) {
-        send sender, eQueueMessage, (payload = FeaturePayload(1, 50 + i), originNs = 0);
-        i = i + 1;
+      i2 = 0;
+      while (i2 < 3) {
+        send sender2, eQueueMessage, (payload = FeaturePayload(1, 50 + i2), originNs = 0);
+        i2 = i2 + 1;
       }
-      // slow-start egress: the backlog drains as acknowledgements grow the
-      // effective window; flush again after each polling round. The generous
-      // time budget lets the asynchronous acknowledgement reach the sender
-      // before a later polling round can grow the window.
-      i = 0;
-      while (i < 8) {
-        send sender, eFlush;
-        send sender, ePoll, 5000 + i * 4000;
-        i = i + 1;
-      }
-      send sender, eFlush;
-      send transport, eTransportProbe, this;
-      receive {
-        case eTransportProbeAck: { }
-      }
-      send receiver, eScenarioEnd, 0;
-      goto Done;
+      i2 = 0;
+      goto Pump;
     }
   }
+
+  // slow-start egress: the backlog drains as acknowledgements grow the
+  // effective window. Each flush is preceded by a transport probe
+  // round-trip, which synchronizes the asynchronous acknowledgements
+  // into the sender mailbox ahead of the flush.
+  state Pump {
+    entry {
+      send sender2, ePoll, 5000 + i2 * 4000;
+      send transport2, eTransportProbe, this;
+      receive {
+        case eTransportProbeAck: {
+          send sender2, eFlush;
+          i2 = i2 + 1;
+          if (i2 < 12) {
+            goto Pump;
+          }
+          goto Finish;
+        }
+      }
+    }
+  }
+
+  state Finish {
+    entry {
+      send transport2, eTransportProbe, this;
+      receive {
+        case eTransportProbeAck: {
+          goto Done;
+        }
+      }
+    }
+  }
+
   state Done { }
 }
 
