@@ -88,3 +88,47 @@ provides structural backpressure at these depths).
 Multicast profile note: both ends must use the SAME --port (single
 shared channel); different ports silently dead-air (sender retransmits,
 zero feedback) — worth a CLI guard later.
+
+## Throughput investigation: what actually gates carrot-sync (session 3)
+
+Raw carrot-bench baselines (zen<->ai wired, 5s streams, 0 loss):
+| config | Mbps |
+| --- | --- |
+| RX-only unicast msg1024 zen->ai | 559 |
+| RX-only unicast msg1400 zen->ai | 688-715 |
+| RX-only unicast msg1400 ai->zen | **910** |
+| RX-only msg1024 ai->zen | 870 |
+| reliable hybrid msg1400 win64 zen->ai | 325 |
+| reliable hybrid win256 zen->ai | 336 |
+
+The remembered "899 Mbps with core" = the ai->zen DIRECTION: zen's RX path
+sustains ~900, ai's RX path caps ~715 (host/NIC asymmetry, not protocol).
+
+carrot-sync tuning journey (20 MB zen->ai, digest verified every run):
+1. pacer slow-start vs flat 950 -- NO effect (pacer was never binding).
+2. retry window 20->256, ack interval 2->64 -- NO effect.
+3. loop tick 100us -> 10us: 159 -> 179. Busy-poll: -> 190.
+4. single-gate fix: admission paced originals were ALSO paced in the
+   drain path (every frame advanced the pacer twice). Retransmissions
+   now paced on egress only.
+5. ROOT: `SyncCore = Core<MAX_FRAMES=4096,...>` while the working set is
+   window<=40. core scans the full MAX_FRAMES retry ring in poll(), ack
+   release, flush, and pending paths: 4096-slot scans ~20k/s for a 20
+   window. Bench uses MAX_FRAMES=64 -> 4x less per-frame bookkeeping,
+   matching its 242-335 vs sync's 190. MAX_FRAMES 4096->256
+   (CORE_MAX_WINDOW 128): -> 210-220.
+
+Landed defaults: busy-poll (yield_now) while streaming/receiving, 100us
+sleep only in idle phases; single pacer gate; MAX_FRAMES=256; pacer
+ramp env knobs (CARROT_PACE_ADJUST_MS/START/CEIL/SLOW/FAST) for
+experiments; CARROT_LOOP_SLEEP_US explicit tick override.
+
+Final: wired 210-220 Mbps (was 157), WiFi 55/58 Mbps both directions
+(was 50/stall-era), 0-25 retries, all digests ok.
+
+Remaining gap to scp (~700-900 wired): per-frame cost is now ~35us
+(frame = 1448B). To approach raw RX rate: fewer bigger frames --
+jumbo MTU (needs root on ai/zen; bench proved 910 at MTU1500 is
+reachable by RX-only) or multi-frame batch datagrams at larger
+MAX_FRAME_DATA. Window tuning is NOT the lever; the app/core must
+process frames faster per release round.

@@ -21,10 +21,10 @@ use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-type SyncCore<'a> = Core<'a, 4096, 8, 128, 256, 4096>;
+type SyncCore<'a> = Core<'a, 256, 8, 128, 256, 4096>;
 
 const CORE_QUEUE_CAPACITY: usize = 512;
-const CORE_MAX_WINDOW: usize = 4095;
+const CORE_MAX_WINDOW: usize = 128;
 /// Reply (`FT_OK`/`FT_FAIL`) drain bound: keep pumping retransmissions
 /// until the sender's core acknowledges them.
 const REPLY_DRAIN_SECS: u64 = 10;
@@ -399,10 +399,13 @@ enum ControlGate<'a> {
 }
 
 fn gate_keeps(gate: &mut ControlGate<'_>, frame: &Frame) -> bool {
-    let is_data = matches!(frame, Frame::Data(_));
+    // Originals are paced at admission (the streaming loop); gating them
+    // again here would advance the pacer twice per frame. Retransmissions
+    // bypass admission, so they are paced on the way out.
+    let is_retry = matches!(frame, Frame::Data(data) if data.retry);
     match gate {
         ControlGate::None => true,
-        ControlGate::Pacer(pacer) => !is_data || pacer.admits(Instant::now()),
+        ControlGate::Pacer(pacer) => !is_retry || pacer.admits(Instant::now()),
     }
 }
 
@@ -434,6 +437,9 @@ struct Pacer {
     interval: Duration,
     ceil: Duration,
     floor: Duration,
+    adjust: Duration,
+    slow_factor: f64,
+    fast_factor: f64,
     seen_retry: bool,
     last_adjust: Instant,
     last_acked: u64,
@@ -450,10 +456,13 @@ impl Pacer {
     fn new(chunk_payload: usize, rate_megabits_per_sec: f64) -> Self {
         let interval_for =
             |mbps: f64| Duration::from_secs_f64(chunk_payload as f64 * 8.0 / (mbps * 1e6));
+        let env_mbps = |name: &str, default: f64| -> f64 {
+            std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+        };
         let ceil = if rate_megabits_per_sec > 0.0 {
             interval_for(rate_megabits_per_sec.max(1.0))
         } else {
-            interval_for(950.0)
+            interval_for(env_mbps("CARROT_PACE_CEIL", 950.0))
         };
         let floor = interval_for(1.0);
         // Ramp from 25 Mbps so even a lost first datagram does not start
@@ -461,9 +470,15 @@ impl Pacer {
         let start = if rate_megabits_per_sec > 0.0 {
             ceil
         } else {
-            interval_for(25.0)
+            interval_for(env_mbps("CARROT_PACE_START", 25.0))
         };
+        let adjust_ms = std::env::var("CARROT_PACE_ADJUST_MS").ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(100.0);
         Self {
+            slow_factor: env_mbps("CARROT_PACE_SLOW", 1.15),
+            fast_factor: env_mbps("CARROT_PACE_FAST", 2.0),
+            adjust: Duration::from_secs_f64(adjust_ms / 1000.0),
             interval: start,
             ceil,
             floor,
@@ -498,7 +513,7 @@ impl Pacer {
         // frames this pacer withheld so only genuinely transmitted retries
         // inform congestion.
         let retried = retried.saturating_sub(self.gate_drops);
-        if self.last_adjust.elapsed() < Duration::from_millis(100) {
+        if self.last_adjust.elapsed() < self.adjust {
             return;
         }
         self.last_adjust = Instant::now();
@@ -526,11 +541,11 @@ impl Pacer {
         if retry_delta == 0 && acked_delta > 0 {
             if !self.seen_retry {
                 // Slow start: exponential ramp to the ceiling.
-                let faster = self.interval.div_f64(2.0);
+                let faster = self.interval.div_f64(self.fast_factor.max(1.01));
                 self.interval = faster.clamp(self.ceil, self.floor);
             } else {
                 // Congestion avoidance: gentle proportional ramp.
-                let faster = self.interval.div_f64(1.15);
+                let faster = self.interval.div_f64(self.slow_factor);
                 self.interval = faster.clamp(self.ceil, self.floor);
             }
         }
@@ -556,6 +571,29 @@ fn send_control(
         }
     }
     Ok(())
+}
+
+fn loop_sleep_us(default: u64) -> Option<Duration> {
+    let us = std::env::var("CARROT_LOOP_SLEEP_US").ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default);
+    (us > 0).then(|| Duration::from_micros(us))
+}
+
+fn sender_loop_sleep(streaming: bool) -> Option<Duration> {
+    match std::env::var("CARROT_LOOP_SLEEP_US") {
+        Ok(v) => v.parse::<u64>().ok().filter(|us| *us > 0).map(Duration::from_micros),
+        Err(_) if streaming => None,
+        _ => Some(Duration::from_micros(100)),
+    }
+}
+
+fn hybrid_flush_gate() -> Duration {
+    static US: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let us = *US.get_or_init(|| {
+        std::env::var("CARROT_HYBRID_FLUSH_US").ok().and_then(|v| v.parse().ok()).unwrap_or(2000)
+    });
+    Duration::from_micros(us.max(1))
 }
 
 fn unix_instant_floor() -> Instant {
@@ -678,6 +716,9 @@ fn service(
                 core.note_frame_parse_error().ok();
             }
         }
+        if std::env::var("CARROT_DRAIN_END").is_ok() {
+            continue;
+        }
         // Drain immediately: one datagram can produce dozens of ACK events.
         drain_events(
             core,
@@ -688,12 +729,15 @@ fn service(
             gate,
         )?;
     }
+    if std::env::var("CARROT_DRAIN_END").is_ok() {
+        drain_events(core, transport, out_wire, on_payload, &mut signals, gate)?;
+    }
     // `retry_due` can emit one `Send` event per due entry in a single pass;
     // if that overflows the core event queue, drain and re-run the timer.
     // Due entries are preserved when `poll` errors, so no retransmission is
     // lost by retrying the call.
     if core.config().strategy == ObservabilityStrategy::Hybrid
-        && last_hybrid_flush.elapsed() >= Duration::from_millis(2)
+        && last_hybrid_flush.elapsed() >= hybrid_flush_gate()
     {
         core.flush_hybrid_acks().map_err(|error| error.to_string())?;
         last_hybrid_flush = Instant::now();
@@ -1090,7 +1134,13 @@ fn run_send(args: &SendArgs) -> i32 {
                 break;
             }
         }
-        std::thread::sleep(Duration::from_micros(100));
+        // Busy-poll while streaming: window releases arrive via ACKs and
+        // must be picked up without sleep-latency (microseconds matter at
+        // bulk rates). Idle phases keep the modest sleep.
+        match sender_loop_sleep(matches!(phase, SenderPhase::Streaming)) {
+            Some(d) => std::thread::sleep(d),
+            None => std::thread::yield_now(),
+        }
     }
 
     progress.finish();
@@ -1439,7 +1489,14 @@ fn run_recv(args: &RecvArgs) -> i32 {
                 }
             }
         }
-        std::thread::sleep(Duration::from_micros(100));
+        // Busy-poll while a transfer is in flight (ACK turnaround latency
+        // gates the sender's window); sleep while waiting for traffic.
+        let transfer_hot = active.is_some() || signals.payload_received;
+        match loop_sleep_us(if transfer_hot { 0 } else { 100 }) {
+            Some(d) => std::thread::sleep(d),
+            None if transfer_hot => std::thread::yield_now(),
+            None => {}
+        }
     }
 
     // Liveness on the receiver side is the idle timer above; if a tracked
