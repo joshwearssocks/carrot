@@ -90,7 +90,7 @@ struct CommonArgs {
     #[arg(
         long,
         default_value_t = 0,
-        help = "Retry window frames; 0 = auto from arena"
+        help = "Retry window frames; 0 = derive from effective socket buffers (1:2 rule)"
     )]
     retry_window: usize,
 
@@ -220,35 +220,6 @@ fn open_session(common: &CommonArgs, id_default: u16) -> Result<Session, Outcome
     };
     let slot_size = payload_capacity;
     let slots = (common.arena_mb * 1024 * 1024 / slot_size).max(64);
-    // Default in-flight window is deliberately below the reorder storage so
-    // the receiver can always absorb a full window of out-of-order frames
-    // without declare-and-advance ever being reached for in-window data.
-    // A/B streaming depth: outstanding frames = 2x the hybrid ACK interval.
-    // The sender fills one batch beyond the last acknowledged batch and no
-    // further, so backpressure against hardware and kernel buffers is
-    // structural (window x frame size stays far below any buffer), and the
-    // cumulative ACK for batch N releases room for batch N+1. Larger
-    // windows flood the receiver socket under any scheduling jitter.
-    let mut window = if common.retry_window == 0 {
-        2 * common.ack_interval.max(1) as usize
-    } else {
-        common.retry_window
-    };
-    // A chunk payload keeps its pool slot until the core releases it; the
-    // worst case holds `retry_window + queue_capacity` distinct payloads
-    // (spec §6 sizing guidance).
-    // Normative invariant: the receiver's gap window is exactly 2x the
-    // sender's retry window; delivered/gap tracking capacity must hold it
-    // with headroom, or over-report NACK storms collapse the transfer.
-    window = window.min(CORE_MAX_WINDOW);
-    const { assert!(CORE_MAX_DELIVERED >= 2 * CORE_MAX_WINDOW + 16, "receiver gap tracking too small for window") };
-    window = window.min(slots.saturating_sub(CORE_QUEUE_CAPACITY + 8));
-    if window < 16 {
-        return Err(io(format!(
-            "--arena-mb {} is too small for a usable retry window at this chunk size",
-            common.arena_mb
-        )));
-    }
     let peer = match &common.peer {
         Some(peer) => Some(parse_peer(peer, common.port).map_err(io)?),
         None => None,
@@ -285,6 +256,42 @@ fn open_session(common: &CommonArgs, id_default: u16) -> Result<Session, Outcome
         }
     }
 
+    // D7: buffer-derived sizing. The default retry window is half the number
+    // of whole frames that fit in the smaller of the two effective socket
+    // buffers (1:2 capacity rule, proposal
+    // repair-pacing-and-buffer-derived-config). Slow-start still opens at the
+    // floor and ramps, so this is a ceiling, not an initial burst. An
+    // explicit --retry-window overrides the derivation (clamped as before).
+    let (recv_buffer, send_buffer) = transport.socket_buffers();
+    let buffer_frames = recv_buffer
+        .effective
+        .min(send_buffer.effective)
+        / udp_payload.max(1);
+    let mut window = if common.retry_window == 0 {
+        (buffer_frames / 2).clamp(16, CORE_MAX_WINDOW)
+    } else {
+        common.retry_window
+    };
+    // A chunk payload keeps its pool slot until the core releases it; the
+    // worst case holds `retry_window + queue_capacity` distinct payloads
+    // (spec 6 sizing guidance).
+    // Normative invariant: the receiver's gap window is exactly 2x the
+    // sender's retry window; delivered/gap tracking capacity must hold it
+    // with headroom, or over-report NACK storms collapse the transfer.
+    window = window.min(CORE_MAX_WINDOW);
+    const { assert!(CORE_MAX_DELIVERED >= 2 * CORE_MAX_WINDOW + 16, "receiver gap tracking too small for window") };
+    window = window.min(slots.saturating_sub(CORE_QUEUE_CAPACITY + 8));
+    if window < 16 {
+        return Err(io(format!(
+            "--arena-mb {} is too small for a usable retry window at this chunk size",
+            common.arena_mb
+        )));
+    }
+
+    if std::env::var("SYNC_EW_TRACE").is_ok() {
+        eprintln!("sync: buffers recv={} send={} udp_payload={} window_derived_rule=frames/2",
+            recv_buffer.effective, send_buffer.effective, udp_payload);
+    }
     let mut config = Config::new(participant_id);
     config.strategy = if common.strategy == "hybrid" {
         ObservabilityStrategy::Hybrid
@@ -616,6 +623,7 @@ fn sender_loop_sleep(hot: bool) -> Option<Duration> {
     loop_sleep_us(if hot { 0 } else { 100 })
 }
 
+thread_local! { static EW_LAST: std::cell::Cell<(u16, usize)> = const { std::cell::Cell::new((0, 0)) }; }
 fn hybrid_flush_gate() -> Duration {
     static US: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let us = *US.get_or_init(|| {
@@ -776,6 +784,19 @@ fn service(
         }
     }
     drain_events(core, transport, out_wire, on_payload, &mut signals, gate)?;
+    if std::env::var("SYNC_EW_TRACE").is_ok() {
+        let stats = core.observability_stats();
+        if EW_LAST.with(|c| {
+            let prev = c.get();
+            let changed = prev.0 != stats.effective_window || prev.1 != stats.unacknowledged;
+            if changed {
+                c.set((stats.effective_window, stats.unacknowledged));
+            }
+            changed
+        }) {
+            eprintln!("EW eff={} unacked={}", stats.effective_window, stats.unacknowledged);
+        }
+    }
     let mut batch = [Frame::default(); 256];
     let mut block_deadline = None::<Instant>;
     loop {

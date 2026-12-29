@@ -476,6 +476,14 @@ Retransmission pacing is exactly one fast retransmit per frame:
 
 Together with the re-report bound of 7.1 this caps any frame at roughly two retransmissions per `RETRY_PERIOD` under adversarial reporting.
 
+#### Exponential backoff for expiry-driven retransmissions
+
+Time-driven (expiry) retransmission decisions use a per-frame backoff on top of the `RETRY_PERIOD` floor. For a frame retransmitted `k` times already, its next expiry is due only when at least `RETRY_PERIOD x 2^min(k,6)` has elapsed since its most recent transmission. The exponent counts that frame's retransmission attempts (any trigger) and is forgotten when the frame is released. Loss-report-driven decisions keep the flat `RETRY_PERIOD` floor rules above; a requested repair is never additionally delayed by this backoff. Backoff bounds duplicate volume toward a stalled receiver so that retained-but-unacknowledged frames cannot themselves flood the path or a receiver socket while they await repair.
+
+#### Per-period timeout repair budget
+
+Time-driven retransmissions are additionally bounded per sender per `RETRY_PERIOD`: within any period a sender emits at most `max(1, RETRY_WINDOW div 4)` expiry-driven retransmissions, selected oldest-sequence-first from the due set. Entries deferred by the budget stay due and are served in later periods. Retransmissions scheduled by loss reports (including the fast retransmission) neither consume nor reduce this budget. Period accounting resets at each `RETRY_PERIOD` boundary observed by `poll(now)` / retry evaluation.
+
 Because RX has no positive ACK, its retry cache is best-effort: when `RETRY_WINDOW` is full, the oldest candidate is evicted, `retry_evicted` is incremented, and its payload may be released. Eviction is cache release, not a retry-exhaustion event, and a later NACK for an evicted frame cannot be satisfied.
 
 Gap metric events are coalesced once per declared range. This does not change wire behavior: loss reports are still emitted for every consecutive 255-frame chunk, and receivers must not drop chunks to reduce event-queue pressure.
@@ -507,6 +515,7 @@ The reliable preset is exactly `STRATEGY in {TX, HYBRID} AND RETRY_ENABLED AND R
 - unacknowledged outstanding frames and payload bytes toward the tracked set are clamped to the minimum advertised receiver headroom where advertised (6.4), and the watermark release rule of 7.1 (reliable preset never abandons through the watermark) applies;
 - the embedding application MAY block and poll for ACKs/loss reports until space is available. The single-threaded core itself does not create threads or sockets;
 - `retry_evicted` is not used for TX/hybrid reliable operation.
+- **Slow-start egress window.** The reliable preset limits egress — frames actually transmitted and not yet acknowledged — by an effective window bounded by `floor = max(1, RETRY_WINDOW div 4)` and `RETRY_WINDOW`. The effective window starts at the floor. At each `RETRY_PERIOD` boundary observed by `poll(now)` / retry evaluation: if the completed period emitted any retransmission, the effective window halves (not below the floor); otherwise, if at least one retained frame was released by acknowledgement during it, the effective window doubles (not above `RETRY_WINDOW`); otherwise it holds. The window gates EGRESS only: a full effective window delays flush transmission of queued frames, it does NOT reject application writes — queue admission remains governed by `RETRY_WINDOW` and the transmit-pool bounds (7.4 retry clock), exactly like a socket buffer ahead of a congestion window. Retransmissions of already-sent frames are not new egress and are governed by the pacing rules of 7.4 instead. The current effective window is reported in observability statistics.
 
 This is a no-silent-loss/backpressure contract for retained frames, not an unconditional network delivery guarantee. It does not override CRC rejection, the configured stale-data policy, or application-level rejection; those remain explicit errors/metrics. If the path or ACK feedback never recovers, a reliable sender can retry or wait forever. Applications that require a bounded completion time must use non-reliable retry and handle `RETRY_EXHAUSTED`, or impose an application-level deadline and report failure.
 

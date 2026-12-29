@@ -123,10 +123,26 @@ is likewise stdout-only.
 
 Chunk size defaults to one Carrot frame payload at the negotiated MTU so
 each chunk is one unfragmented frame. Send window and arena MUST satisfy
-`retry_window × chunk_size ≤ arena_bytes`; the CLI derives a safe
-`retry_window` from `--arena-mb` and chunk size, and refuses combinations
-that cannot hold at least one window. Reorder window and half-space
-guidance from the core spec apply unchanged.
+`retry_window × chunk_size ≤ arena_bytes`; the CLI refuses combinations
+that cannot hold at least one window.
+
+Default retry window (buffer-derived): after the transport binds, the CLI
+reads the effective socket buffers (`SO_SNDBUF`/`SO_RCVBUF` as actually
+applied by the kernel, not the request), computes the number of whole
+wire frames each holds, and defaults the retry window to
+
+    retry_window = clamp(min(send_frames, recv_frames) / 2, 16, max_supported)
+
+The 1:2 rule keeps the sender's worst-case in-flight footprint (one full
+window of originals plus the bounded per-period repair budget of the core
+spec, §7.4) inside the smaller of the two socket buffers. Slow-start
+(core spec §7.5) opens at the window floor and ramps, so the derived
+value is a ceiling, never an initial burst. Receiver-advertised headroom
+(core spec §6.4) enforces the true receiver limit when the two hosts
+differ. An explicit `--retry-window` overrides the derivation and is
+clamped to implementation capacity like before. Reorder window and
+half-space guidance from the core spec apply unchanged (the tool keeps
+reorder window = 2 × retry window).
 
 ## 7. Resolved decisions (reviewed 2026-02-08)
 

@@ -1,6 +1,13 @@
 # Proposal: repair pacing, window slow-start, and buffer-derived configuration
 
-Status: **draft for review**. Targets: `carrot_core.md` 4.1 (derived
+Status: **accepted and transcribed (2026-12-29)**, with two design
+revisions forced by P verification (recorded below and transcribed):
+(1) D6 gates EGRESS, not queue admission — queued frames remain in
+storage while the effective window is full, exactly like a socket buffer
+ahead of a congestion window; (2) expiry-driven retransmissions add a
+per-frame exponential backoff (`RETRY_PERIOD x 2^min(k,6)`), which is
+what actually bounds duplicate volume and makes the D7 1:2 geometry hold
+under a long receiver stall. Targets: `carrot_core.md` 4.1 (derived
 configuration values), 7.4 (repair pacing), 7.5 (reliable slow-start), and
 `file_transfer_tool.md` (buffer-derived default strategy). P model is the
 executable normative reference; scenarios below are the verification

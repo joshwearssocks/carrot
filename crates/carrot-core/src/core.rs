@@ -967,8 +967,7 @@ impl<
         }
         let mut budget =
             self.period_budget.saturating_sub(self.period_timeout_repairs as usize);
-        for candidate_index in 0..due_count {
-            let (index, sequence, _, requested) = slots[candidate_index];
+        for &(index, sequence, _, requested) in slots.iter().take(due_count) {
             let Some(mut entry) = self.retry[index] else {
                 continue;
             };
