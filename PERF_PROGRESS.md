@@ -60,3 +60,31 @@ reserved mask 0xE0), `queue_message_requesting_ack`, `ack_floor` watermark
 cap, unit tests green. carrot-sync (committed): hybrid defaults
 (`--strategy hybrid`, `--ack-interval 10`, auto window 2x, `--retry-period-us`
 25 ms, pacer off unless `--rate` given), request-ack on START/END/replies.
+
+## Spec 2026-07 round: fast recovery + flow control (branch carrot_sync)
+
+Implemented through the approved proposal (specifications/proposals/),
+P model first (80/80 PEx, 0 bugs), then Rust, then live network:
+
+| Path (20 MB) | Before | After |
+| --- | --- | --- |
+| Wired zen->ai unicast | 162 Mbps, 0 retries | 157 Mbps, 0 retries, digest ok |
+| Wired zen->ai multicast | (n/a at these settings) | 83 Mbps, 1 retry, digest ok |
+| WiFi ai->kube | ~1 Mbps (loss stalls) | **50.6 Mbps, 4 retries, 3.2 s**, digest ok |
+| WiFi kube->ai | 14.8 Mbps (4303 retries) | **54 Mbps, 0 retries**, digest ok |
+
+Mechanism: report-on-detection (immediate NACK on forward jump, every
+strategy) triggers the existing one-fast-retransmit exemption; TCP-style
+dup-ACK recovery in ~1 RTT replaced the timeout ladder. WiFi result is
+~40% of this laptop's WiFi TCP baseline with zero retries and no pacer.
+
+Flow control (FLOW_CONTROL_PRESENT headroom advertisement + reliable
+sender clamp) is implemented in codec/core with P-verified monitors
+(FlowClampHonored, FlowClampBlocksProgress, FlowNoQueueReject);
+carrot-sync does not enable advertising yet (config
+`flow_control_advertise`, default off — window=2x-interval already
+provides structural backpressure at these depths).
+
+Multicast profile note: both ends must use the SAME --port (single
+shared channel); different ports silently dead-air (sender retransmits,
+zero feedback) — worth a CLI guard later.
