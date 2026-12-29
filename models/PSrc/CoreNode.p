@@ -51,6 +51,7 @@ machine CoreNode {
   var periodStartNs: int;
   var periodRepairs: int;
   var periodAckBase: int;
+  var periodTimeoutRepairs: int;
   var framesQueued: int;
   var framesAcked: int;
   var expected: map[int, int];
@@ -127,7 +128,11 @@ machine CoreNode {
       periodStartNs = 0;
       periodRepairs = 0;
       periodAckBase = 0;
-      effectiveWindow = config.retryWindow;
+      periodTimeoutRepairs = 0;
+      effectiveWindow = (config.retryWindow / 4);
+      if (effectiveWindow < 1) {
+        effectiveWindow = 1;
+      }
       latencyCount = 0;
       latencySum = 0;
       latencyMin = 0;
@@ -165,9 +170,46 @@ machine CoreNode {
     }
 
     on eFlush do {
-      MarkSent(queue);
-      SendDataFrames(queue);
-      queue = default(seq[tCarrotFrame]);
+      // D6: slow-start gates EGRESS, not application admission. Queued frames
+      // stay in storage (like a TCP socket buffer) until the effective window
+      // has room for sent-but-unacknowledged data.
+      var allow: int;
+      var batch: seq[tCarrotFrame];
+      var sentUnacked: int;
+      var keys2: seq[int];
+      var i: int;
+      allow = sizeof(queue);
+      if (config.reliable && RetryEnabled()) {
+        sentUnacked = 0;
+        keys2 = keys(retryFrames);
+        i = 0;
+        while (i < sizeof(keys2)) {
+          if (frameSent[keys2[i]]) {
+            sentUnacked = sentUnacked + 1;
+          }
+          i = i + 1;
+        }
+        if (effectiveWindow > sentUnacked) {
+          allow = effectiveWindow - sentUnacked;
+        } else {
+          allow = 0;
+        }
+        if (allow > sizeof(queue)) {
+          allow = sizeof(queue);
+        }
+      }
+      i = 0;
+      while (i < allow) {
+        batch += (sizeof(batch), queue[i]);
+        i = i + 1;
+      }
+      if (allow < sizeof(queue)) {
+        queue = CarrotSliceFrames(queue, allow, sizeof(queue) - allow);
+      } else {
+        queue = default(seq[tCarrotFrame]);
+      }
+      MarkSent(batch);
+      SendDataFrames(batch);
     }
 
     on eSendResult do (result: tSendResult) {
@@ -1374,10 +1416,8 @@ machine CoreNode {
     if (RetryEnabled() && config.strategy == RX_STRATEGY && sizeof(retryFrames) >= config.retryWindow) {
       EvictOldestRxRetry();
     }
-    // D6: reliable admission gates on the slow-start effective window;
-    // non-reliable senders keep the static RETRY_WINDOW (effectiveWindow is
-    // initialized to it).
-    if (RetryEnabled() && config.strategy != RX_STRATEGY && sizeof(retryFrames) >= effectiveWindow) {
+    // R9 hard ring bound (D6 slow-start gates egress in flush, not here).
+    if (RetryEnabled() && config.strategy != RX_STRATEGY && sizeof(retryFrames) >= config.retryWindow) {
       announce eFrameError, (origin = id, reason = 7);
       return;
     }
@@ -1483,13 +1523,21 @@ machine CoreNode {
   }
 
   fun UpdateRepairWindow(timeNs: int) {
-    if (!config.reliable || !RetryEnabled()) {
+    if (!RetryEnabled()) {
       return;
     }
     if (timeNs - periodStartNs < config.retryPeriodUs * 1000) {
       return;
     }
-    announce eRepairPeriod, (origin = id, repairs = periodRepairs, budget = RepairBudget());
+    announce eRepairPeriod, (origin = id, repairs = periodTimeoutRepairs, budget = RepairBudget());
+    // D5: the timeout-repair budget is period-scoped, not call-scoped.
+    periodTimeoutRepairs = 0;
+    if (!config.reliable) {
+      periodRepairs = 0;
+      periodAckBase = framesAcked;
+      periodStartNs = timeNs;
+      return;
+    }
     if (periodRepairs > 0) {
       effectiveWindow = effectiveWindow / 2;
       if (effectiveWindow < WindowFloor()) {
@@ -1506,6 +1554,26 @@ machine CoreNode {
     periodRepairs = 0;
     periodAckBase = framesAcked;
     periodStartNs = timeNs;
+  }
+
+  // Timeout periods back off exponentially per entry: the k-th retransmission
+  // of an unacknowledged frame waits RETRY_PERIOD * 2^min(k, 6). Requested
+  // (skip-report-driven) retransmissions keep the fast R3 rules. Bounded
+  // duplicate volume is what makes the derived safe geometry overflow-free
+  // even under a long receiver stall.
+  fun EntryPeriod(sequence: int): int {
+    var exponent: int;
+    var multiplier: int;
+    exponent = retryCounts[sequence];
+    if (exponent > 6) {
+      exponent = 6;
+    }
+    multiplier = 1;
+    while (exponent > 0) {
+      multiplier = multiplier * 2;
+      exponent = exponent - 1;
+    }
+    return config.retryPeriodUs * 1000 * multiplier;
   }
 
   fun OnRetryDue(timeNs: int) {
@@ -1538,7 +1606,7 @@ machine CoreNode {
       sequences[j + 1] = sequence;
       i = i + 1;
     }
-    budgetLeft = RepairBudget();
+    budgetLeft = RepairBudget() - periodTimeoutRepairs;
     i = 0;
     while (i < sizeof(sequences)) {
       sequence = sequences[i];
@@ -1556,7 +1624,7 @@ machine CoreNode {
             due = true;
             requestedDue = true;
           }
-        } else if (!rxOnly && timeNs - lastSent[sequence] >= config.retryPeriodUs * 1000) {
+        } else if (!rxOnly && timeNs - lastSent[sequence] >= EntryPeriod(sequence)) {
           due = true;
         }
       }
@@ -1580,6 +1648,7 @@ machine CoreNode {
           periodRepairs = periodRepairs + 1;
           if (!requestedDue) {
             budgetLeft = budgetLeft - 1;
+            periodTimeoutRepairs = periodTimeoutRepairs + 1;
           }
         } else {
           announce eRetryExhausted, (sender = id, sequence = sequence);

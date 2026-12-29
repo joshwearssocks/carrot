@@ -19,9 +19,10 @@ machine RxTimerMockLossTest {
       payload = FeaturePayload(4, 10);
       send sender, eQueueMessage, (payload = payload, originNs = 0);
       send sender, eFlush;
+      // per-entry exponential backoff: 1us, +2us, +4us
       send sender, eRetryDue, 1000;
-      send sender, eRetryDue, 2000;
       send sender, eRetryDue, 3000;
+      send sender, eRetryDue, 7000;
       goto Done;
     }
   }
@@ -86,9 +87,10 @@ machine ReliableTxMockLossTest {
       send sender, eFlush;
       negativeAckInfo = (receiver = 2, origin = 1, sequence = 0, ok = false, late = false, skipped = false, cumulative = false, missed = 0, rxNs = 0, hasTimestamp = false, timeMisalign = true, flowControl = false, freeSlots = 0, freeBytes = 0);
       send sender, eFrame, CarrotAckFrame(negativeAckInfo);
+      // per-entry exponential backoff: 1us, +2us, +4us
       send sender, eRetryDue, 1000;
-      send sender, eRetryDue, 2000;
       send sender, eRetryDue, 3000;
+      send sender, eRetryDue, 7000;
       goto Done;
     }
   }
@@ -120,7 +122,7 @@ machine ReliableHybridMockLossTest {
       send sender, eQueueMessage, (payload = payload, originNs = 0);
       send sender, eFlush;
       send sender, eRetryDue, 1000;
-      send sender, eRetryDue, 2000;
+      send sender, eRetryDue, 3000;
       goto Done;
     }
   }

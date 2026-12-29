@@ -258,3 +258,4 @@ test tcGeomSafeDerived [main = GeomSafeDerivedTest]:
 test tcGeomLateBeyondWindow [main = GeomLateBeyondWindowTest]:
   assert DeclaresGap, ManyToManyProgress, CarrotSafety in
     (union CarrotCore, CarrotUdp, { GeomLateBeyondWindowTest });
+

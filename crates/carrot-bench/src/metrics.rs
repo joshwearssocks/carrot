@@ -522,6 +522,7 @@ mod tests {
             retry_evicted: 0,
             unacknowledged: 2,
             tx_unconfirmed: 2,
+            effective_window: 8,
         });
         let summary = metrics.summary(1.0);
         assert_eq!(summary.tx_unconfirmed, Some(2));
@@ -543,6 +544,7 @@ mod tests {
             retry_evicted: 0,
             unacknowledged: 1,
             tx_unconfirmed: 1,
+            effective_window: 8,
         });
         let summary = metrics.summary(1.0);
         assert_eq!(summary.tx_unconfirmed, Some(3));

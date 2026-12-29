@@ -258,7 +258,7 @@ machine GeomUnsafeOverflowTest {
         send sender, eQueueMessage, (payload = FeaturePayload(message, 8), originNs = timeNs);
         message = message + 1;
       }
-      if (round < 6) {
+      if (round < 10) {
         round = round + 1;
         timeNs = timeNs + 10001;
         send sender, eFlush;
@@ -275,7 +275,13 @@ machine GeomUnsafeOverflowTest {
 
   state ResumeRound {
     entry {
-      if (round < 40) {
+      // Application-level backpressure: keep offering one message per round
+      // until the egress window drains the backlog.
+      if (message < 24) {
+        send sender, eQueueMessage, (payload = FeaturePayload(message, 8), originNs = timeNs);
+        message = message + 1;
+      }
+      if (round < 70) {
         round = round + 1;
         timeNs = timeNs + 10001;
         GeometryRound(sender, receiver, transport, timeNs, 256);
@@ -355,7 +361,7 @@ machine GeomSafeDerivedTest {
         send sender, eQueueMessage, (payload = FeaturePayload(message, 8), originNs = timeNs);
         message = message + 1;
       }
-      if (round < 6) {
+      if (round < 10) {
         round = round + 1;
         timeNs = timeNs + 10001;
         send sender, eFlush;
@@ -372,7 +378,13 @@ machine GeomSafeDerivedTest {
 
   state ResumeRound {
     entry {
-      if (round < 40) {
+      // Application-level backpressure: keep offering one message per round
+      // until the egress window drains the backlog.
+      if (message < 24) {
+        send sender, eQueueMessage, (payload = FeaturePayload(message, 8), originNs = timeNs);
+        message = message + 1;
+      }
+      if (round < 70) {
         round = round + 1;
         timeNs = timeNs + 10001;
         GeometryRound(sender, receiver, transport, timeNs, 256);
@@ -430,3 +442,5 @@ machine GeomLateBeyondWindowTest {
   }
   state Done { }
 }
+
+

@@ -732,7 +732,8 @@ machine InitialSeqAccountingTest {
       senderConfig.retryWindow = 4;
       senderConfig.initialSequence = 65534;
       receiverConfig = CarrotDefaultConfig(2);
-      receiverConfig.strategy = TX_STRATEGY;
+      receiverConfig.strategy = HYBRID_STRATEGY;
+      receiverConfig.hybridAckInterval = 1;
       receiverConfig.initialSequence = 65534;
       sender = new CoreNode((config = senderConfig, transport = transport));
       receiver = new CoreNode((config = receiverConfig, transport = transport));
@@ -743,9 +744,21 @@ machine InitialSeqAccountingTest {
         send sender, eQueueMessage, (payload = FeaturePayload(1, 50 + i), originNs = 0);
         i = i + 1;
       }
+      // slow-start egress: the backlog drains as acknowledgements grow the
+      // effective window; flush again after each polling round. The generous
+      // time budget lets the asynchronous acknowledgement reach the sender
+      // before a later polling round can grow the window.
+      i = 0;
+      while (i < 8) {
+        send sender, eFlush;
+        send sender, ePoll, 5000 + i * 4000;
+        i = i + 1;
+      }
       send sender, eFlush;
-      send sender, ePoll, 5000;
-      send sender, ePoll, 9000;
+      send transport, eTransportProbe, this;
+      receive {
+        case eTransportProbeAck: { }
+      }
       send receiver, eScenarioEnd, 0;
       goto Done;
     }

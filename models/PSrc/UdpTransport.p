@@ -21,9 +21,7 @@ machine BufferQueue {
       capacity = config.capacity;
       stalled = false;
     }
-  }
 
-  state Handling {
   on eBufferIn do (item: (wire: tWireDatagram, origin: int)) {
     if (sizeof(queue) == 0 && !stalled) {
       send dest, eWireDatagram, item.wire;

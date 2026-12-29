@@ -1289,3 +1289,120 @@ fn flow_control_block_codec_roundtrip_and_length_rules() {
     no_fc_block.truncate(11); // flag set, block incomplete
     assert!(decode_frame(&no_fc_block).is_err());
 }
+
+fn reliable_hybrid_config(window: usize) -> Config {
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Hybrid;
+    config.retry_enabled = true;
+    config.reliable = true;
+    config.retry_window = window;
+    config.retry_period_us = 10_000;
+    config
+}
+
+fn ack_to(receiver: u16, sequence: u16) -> Frame<'static> {
+    Frame::Ack(AckFrame {
+        receiver,
+        origin: 1,
+        sequence,
+        ok: true,
+        late: false,
+        skipped: false,
+        cumulative: true,
+        time_misalign: true,
+        has_timestamp: false,
+        missed: 0,
+        rx_ns: 0,
+        flow_control: false,
+        free_slots: 0,
+        free_bytes: 0,
+    })
+}
+
+fn flush_all(core: &mut GeoCore<'_>) {
+    let mut output = [Frame::default(); 24];
+    core.flush(&mut output).unwrap();
+}
+
+fn drain_geo<'c>(core: &mut GeoCore<'c>) -> Vec<CoreEvent<'c, 128>> {
+    let mut events = Vec::new();
+    while let Some(event) = core.poll_event() {
+        events.push(event);
+    }
+    events
+}
+
+type GeoCore<'a> = Core<'a, 24, 2, 24, 128, 512>;
+
+#[test]
+fn slow_start_starts_at_floor_and_doubles_on_clean_periods() {
+    let mut core = GeoCore::new(reliable_hybrid_config(8)).unwrap();
+    // Effective window starts at the floor (window/4 = 2).
+    assert_eq!(core.observability_stats().effective_window, 2);
+    core.queue_message(b"aa", 0).unwrap();
+    core.queue_message(b"bb", 0).unwrap();
+    flush_all(&mut core);
+    assert!(core.queue_message(b"cc", 0).is_err());
+    // Clean periods (acknowledgement progress, no retransmissions) double.
+    core.receive_frame(ack_to(2, 1), 10_000_001).unwrap();
+    core.poll(10_000_001).unwrap();
+    assert_eq!(core.observability_stats().effective_window, 4);
+    core.queue_message(b"cc", 0).unwrap();
+    core.queue_message(b"dd", 0).unwrap();
+    flush_all(&mut core);
+    core.receive_frame(ack_to(2, 3), 20_000_002).unwrap();
+    core.poll(20_000_002).unwrap();
+    assert_eq!(core.observability_stats().effective_window, 8);
+    core.receive_frame(ack_to(2, 3), 30_000_003).unwrap();
+    core.poll(30_000_003).unwrap();
+    assert_eq!(core.observability_stats().effective_window, 8); // saturated
+}
+
+#[test]
+fn slow_start_halves_after_a_repair_period() {
+    let mut core = GeoCore::new(reliable_hybrid_config(16)).unwrap();
+    assert_eq!(core.observability_stats().effective_window, 4);
+    for _ in 0..4 {
+        core.queue_message(b"aa", 0).unwrap();
+    }
+    flush_all(&mut core);
+    core.receive_frame(ack_to(2, 1), 10_000_001).unwrap();
+    core.poll(10_000_001).unwrap();
+    assert_eq!(core.observability_stats().effective_window, 8);
+    // No acknowledgement: the age-driven retransmission marks the period
+    // unclean; the next boundary halves back toward the floor.
+    core.poll(20_000_002).unwrap();
+    assert!(core.observability_stats().retries_sent > 0);
+    core.poll(30_000_003).unwrap();
+    assert_eq!(core.observability_stats().effective_window, 4);
+}
+
+#[test]
+fn repair_budget_limits_timeout_retries_per_period_oldest_first() {
+    let mut config = Config::new(1);
+    config.strategy = ObservabilityStrategy::Tx;
+    config.retry_enabled = true;
+    config.retry_window = 16;
+    config.retry_period_us = 10_000;
+    config.total_retries = 100;
+    let mut core = GeoCore::new(config).unwrap();
+    for _ in 0..16 {
+        core.queue_message(b"aa", 0).unwrap();
+    }
+    flush_all(&mut core);
+    // Period boundary: only budget = window/4 = 4 oldest timeout-repair.
+    core.poll(20_000_000).unwrap();
+    let sent: Vec<u16> = drain_geo(&mut core)
+        .into_iter()
+        .filter_map(|event| match event {
+            CoreEvent::Send(Frame::Data(frame)) if frame.retry => Some(frame.sequence),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, vec![0, 1, 2, 3]);
+    // Further polls inside the same period emit no more timeout repairs.
+    core.poll(20_000_001).unwrap();
+    assert!(!drain_geo(&mut core)
+        .into_iter()
+        .any(|event| matches!(event, CoreEvent::Send(Frame::Data(frame)) if frame.retry)));
+}

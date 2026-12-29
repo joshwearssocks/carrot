@@ -44,19 +44,19 @@ spec WindowDoublesOnCleanPeriods observes eWindowUpdate {
   }
 }
 
-// D6 (clean path): the window reaches the cap by scenario end.
-spec WindowReachesCap observes eWindowUpdate, eMarker {
-  var latest: int;
-  var cap: int;
-
-  start state Init {
+// D6 (clean path): the window reaches the cap within the scenario. Modeled
+// as liveness: a run that ends without ever showing effective == cap is a bug.
+spec WindowReachesCap observes eWindowUpdate {
+  start hot state Waiting {
     on eWindowUpdate do (info: (origin: int, effective: int, floorBound: int, cap: int)) {
-      latest = info.effective;
-      cap = info.cap;
+      if (info.cap > 0 && info.effective == info.cap) {
+        goto Reached;
+      }
     }
-    on eMarker do (ignored: int) {
-      assert cap > 0 && latest == cap, "Clean-path effective window must reach the cap";
-    }
+  }
+
+  cold state Reached {
+    on eWindowUpdate do (ignored: (origin: int, effective: int, floorBound: int, cap: int)) { }
   }
 }
 

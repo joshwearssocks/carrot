@@ -55,6 +55,9 @@ pub struct ObservabilityStats {
     /// retained frames that receiver has not acknowledged. Without tracked
     /// receivers this equals `unacknowledged`.
     pub tx_unconfirmed: u64,
+    /// D6: current reliable slow-start admission window (hard cap for
+    /// non-reliable senders).
+    pub effective_window: u16,
 }
 
 impl core::fmt::Display for CoreError {
@@ -286,6 +289,14 @@ pub struct Core<
     retry_evicted: u64,
     frames_queued: u64,
     frames_acked: u64,
+    /// D6: reliable slow-start admission window, in [floor, RETRY_WINDOW].
+    effective_window: usize,
+    period_start_ns: u64,
+    period_repairs: u64,
+    period_ack_base: u64,
+    /// D5: timeout-driven repairs already emitted in the current period.
+    period_timeout_repairs: u64,
+    period_budget: usize,
     last_ack_sequence: Option<u16>,
     last_cumulative_ack: Option<u16>,
     /// R10.2: cumulative-ACK deltas are computed in the sender's own space,
@@ -334,6 +345,12 @@ impl<
             retry_evicted: 0,
             frames_queued: 0,
             frames_acked: 0,
+            effective_window: (config.retry_window / 4).max(1),
+            period_start_ns: 0,
+            period_repairs: 0,
+            period_ack_base: 0,
+            period_timeout_repairs: 0,
+            period_budget: 1,
             last_ack_sequence: None,
             last_cumulative_ack: None,
             first_sent_sequence: None,
@@ -370,6 +387,12 @@ impl<
         self.retry_evicted = 0;
         self.frames_queued = 0;
         self.frames_acked = 0;
+        self.effective_window = self.window_floor();
+        self.period_start_ns = 0;
+        self.period_repairs = 0;
+        self.period_ack_base = 0;
+        self.period_timeout_repairs = 0;
+        self.period_budget = 1;
         self.last_ack_sequence = None;
         self.last_cumulative_ack = None;
         self.first_sent_sequence = None;
@@ -544,6 +567,7 @@ impl<
             retry_evicted: self.retry_evicted,
             unacknowledged,
             tx_unconfirmed,
+            effective_window: self.admission_window() as u16,
         }
     }
 
@@ -646,6 +670,48 @@ impl<
         Ok(())
     }
 
+    /// D6 floor: one quarter of `RETRY_WINDOW`, at least one frame. The same
+    /// derived value bounds the D5 per-period repair budget.
+    fn admission_window(&self) -> usize {
+        if self.config.reliable {
+            self.effective_window
+        } else {
+            self.config.retry_window.min(MAX_FRAMES)
+        }
+    }
+
+    fn window_floor(&self) -> usize {
+        (self.config.retry_window / 4).max(1)
+    }
+
+    /// D6 (spec 7.5): reliable slow-start clocked by RETRY_PERIOD boundaries.
+    /// Growth requires acknowledgement progress and zero retransmissions;
+    /// any period with a retransmission halves the pipeline depth.
+    fn update_repair_window(&mut self, now_ns: u64) {
+        if !self.config.retry_enabled() {
+            return;
+        }
+        let period_ns = self.config.retry_period_us as u64 * 1000;
+        if now_ns.saturating_sub(self.period_start_ns) < period_ns {
+            return;
+        }
+        if self.config.reliable {
+            if self.period_repairs > 0 {
+                self.effective_window =
+                    (self.effective_window / 2).max(self.window_floor());
+            } else if self.frames_acked > self.period_ack_base {
+                self.effective_window = (self.effective_window * 2)
+                    .min(self.config.retry_window.min(MAX_FRAMES));
+            }
+        }
+        // D5: the per-period timeout-repair budget resets at the boundary.
+        self.period_timeout_repairs = 0;
+        self.period_budget = (self.config.retry_window / 4).max(1);
+        self.period_repairs = 0;
+        self.period_ack_base = self.frames_acked;
+        self.period_start_ns = now_ns;
+    }
+
     pub fn queue_message_now(&mut self, payload: &'a [u8]) -> Result<(), CoreError> {
         self.queue_message(payload, self.now_ns)
     }
@@ -698,7 +764,9 @@ impl<
         if track
             && self.config.retry_enabled()
             && self.config.strategy != ObservabilityStrategy::Rx
-            && (self.retry_len() + chunks > self.config.retry_window
+            // D6: reliable admission gates on the slow-start effective
+            // window; non-reliable TX/hybrid keeps RETRY_WINDOW.
+            && (self.retry_len() + chunks > self.admission_window()
                 || self.retry_len() + chunks > MAX_FRAMES)
         {
             return Err(CoreError::RetryWindowFull);
@@ -832,14 +900,20 @@ impl<
         if !self.config.retry_enabled() {
             return Ok(());
         }
+        self.update_repair_window(now_ns);
         let retry_period_ns = self.config.retry_period_us as u64 * 1000;
         let rx_only = self.config.strategy == ObservabilityStrategy::Rx;
+        // Classify due entries, then process oldest-sequence-first so the
+        // D5 budget always advances the head of the retry ring.
+        let mut slots = [(0usize, 0u16, 0u32, false); MAX_FRAMES];
+        let mut due_count = 0usize;
         for index in 0..MAX_FRAMES {
-            let Some(mut entry) = self.retry[index] else {
+            let Some(entry) = self.retry[index] else {
                 continue;
             };
             // R9: Queued entries are never retry-eligible at any age.
             let mut due = false;
+            let mut requested = false;
             if entry.sent {
                 if entry.requested {
                     // R3: one fast retransmit (original sent, never
@@ -849,8 +923,15 @@ impl<
                         || now_ns.saturating_sub(entry.last_sent_ns) >= retry_period_ns
                     {
                         due = true;
+                        requested = true;
                     }
-                } else if !rx_only && now_ns.saturating_sub(entry.last_sent_ns) >= retry_period_ns {
+                } else if !rx_only
+                    // Per-entry exponential backoff: the k-th retransmission
+                    // waits RETRY_PERIOD * 2^min(k,6). Requested repairs keep
+                    // the fast R3 rules so skip reports stay effective.
+                    && now_ns.saturating_sub(entry.last_sent_ns)
+                        >= retry_period_ns.saturating_mul(1u64 << entry.count.min(6))
+                {
                     due = true;
                 }
             }
@@ -861,6 +942,30 @@ impl<
                 Frame::Data(frame) => frame.sequence,
                 _ => return Err(CoreError::InvalidState),
             };
+            slots[due_count] = (
+                index,
+                sequence,
+                u32::from(self.next_sequence.wrapping_sub(sequence)),
+                requested,
+            );
+            due_count += 1;
+        }
+        for unsorted in 1..due_count {
+            let candidate = slots[unsorted];
+            let mut shifted = unsorted;
+            while shifted > 0 && slots[shifted - 1].2 < candidate.2 {
+                slots[shifted] = slots[shifted - 1];
+                shifted -= 1;
+            }
+            slots[shifted] = candidate;
+        }
+        let mut budget =
+            self.period_budget.saturating_sub(self.period_timeout_repairs as usize);
+        for candidate_index in 0..due_count {
+            let (index, sequence, _, requested) = slots[candidate_index];
+            let Some(mut entry) = self.retry[index] else {
+                continue;
+            };
             if !self.config.reliable && entry.count >= self.config.total_retries {
                 self.push_event(CoreEvent::RetryExhausted {
                     sender: self.config.participant_id,
@@ -870,6 +975,11 @@ impl<
                 self.retry[index] = None;
                 continue;
             }
+            // D5: requested (NACK/fast) retransmissions are exempt from the
+            // budget; timeout-driven repairs are limited per period.
+            if !requested && budget == 0 {
+                continue;
+            }
             let mut retry = entry.frame;
             if let Frame::Data(ref mut data) = retry {
                 data.retry = true;
@@ -877,6 +987,11 @@ impl<
             }
             self.push_event(CoreEvent::Send(retry))?;
             self.retries_sent = self.retries_sent.saturating_add(1);
+            self.period_repairs = self.period_repairs.saturating_add(1);
+            if !requested {
+                budget -= 1;
+                self.period_timeout_repairs = self.period_timeout_repairs.saturating_add(1);
+            }
             entry.frame = retry;
             entry.count = if self.config.reliable {
                 entry.count.saturating_add(1)
