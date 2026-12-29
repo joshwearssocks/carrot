@@ -474,16 +474,17 @@ impl Pacer {
             interval_for(env_mbps("CARROT_PACE_CEIL", 950.0))
         };
         let floor = interval_for(1.0);
-        // Ramp from 25 Mbps so even a lost first datagram does not start
-        // with a full-rate burst; reach gigabit within ~500 ms.
+        // Ramp from a modest floor (a lost first datagram must not start
+        // with a full-rate burst) to the ceiling within ~100 ms: transfers
+        // shorter than a round of slow-start still reach line rate.
         let start = if rate_megabits_per_sec > 0.0 {
             ceil
         } else {
-            interval_for(env_mbps("CARROT_PACE_START", 25.0))
+            interval_for(env_mbps("CARROT_PACE_START", 300.0))
         };
         let adjust_ms = std::env::var("CARROT_PACE_ADJUST_MS").ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(100.0);
+            .unwrap_or(50.0);
         Self {
             slow_factor: env_mbps("CARROT_PACE_SLOW", 1.15),
             fast_factor: env_mbps("CARROT_PACE_FAST", 2.0),
