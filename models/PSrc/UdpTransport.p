@@ -1,6 +1,59 @@
 // UDP multicast transport model with registered recipients, unified Carrot
 // frame batching, MTU checks, queued-send snapshots, and optional loss.
+//
+// D7 receiver-buffer model: when a capacity is configured, every datagram is
+// routed through an explicit per-destination queue that mirrors a kernel
+// receive socket: a stalled destination accumulates datagrams and overflow
+// forces a drop burst (the loss generator certified by the geometry
+// scenarios). With capacity 0 the transport behaves exactly as before.
+
+machine BufferQueue {
+  var dest: machine;
+  var id: int;
+  var capacity: int;
+  var queue: seq[tWireDatagram];
+  var stalled: bool;
+
+  start state Init {
+    entry(config: (dest: machine, id: int, capacity: int)) {
+      dest = config.dest;
+      id = config.id;
+      capacity = config.capacity;
+      stalled = false;
+    }
+  }
+
+  state Handling {
+  on eBufferIn do (item: (wire: tWireDatagram, origin: int)) {
+    if (sizeof(queue) == 0 && !stalled) {
+      send dest, eWireDatagram, item.wire;
+      return;
+    }
+    if (sizeof(queue) >= capacity) {
+      announce eBufDrop, (dest = id, origin = item.origin);
+      return;
+    }
+    queue += (sizeof(queue), item.wire);
+  }
+
+  on eSetStall do (request: (dest: int, stalled: bool)) {
+    stalled = request.stalled;
+  }
+
+  on eDrainBuffers do (request: (dest: int, credit: int)) {
+    var i: int;
+    i = 0;
+    while (i < request.credit && sizeof(queue) > 0) {
+      send dest, eWireDatagram, queue[0];
+      queue = CarrotSliceWire(queue, 1, sizeof(queue) - 1);
+      i = i + 1;
+    }
+  }
+  }
+}
+
 machine UdpTransport {
+
   var mtu: int;
   var batchEnabled: bool;
   var dropEnabled: bool;
@@ -14,6 +67,8 @@ machine UdpTransport {
   var ackWatchOrigin: int;
   var ackWatching: bool;
   var ackSeenOrigin: int;
+  var bufCapacity: int;
+  var bufQueues: map[int, machine];
 
   start state Init {
     entry(config: (mtu: int, batchEnabled: bool, dropEnabled: bool)) {
@@ -28,6 +83,7 @@ machine UdpTransport {
       ackWatchOrigin = -1;
       ackWatching = false;
       ackSeenOrigin = -1;
+      bufCapacity = 0;
       goto Ready;
     }
   }
@@ -48,6 +104,23 @@ machine UdpTransport {
       observer = registration.observer;
       expectedNodes = registration.expected;
       MaybeReady();
+    }
+
+    on eSetBuffers do (configuration: (capacity: int)) {
+      assert configuration.capacity >= 0, "Buffer capacity must be non-negative";
+      bufCapacity = configuration.capacity;
+    }
+
+    on eSetStall do (request: (dest: int, stalled: bool)) {
+      if (request.dest in bufQueues) {
+        send bufQueues[request.dest], eSetStall, request;
+      }
+    }
+
+    on eDrainBuffers do (request: (dest: int, credit: int)) {
+      if (request.dest in bufQueues) {
+        send bufQueues[request.dest], eDrainBuffers, request;
+      }
     }
 
     on eSetPartial do (configuration: (enabled: bool, after: int)) {
@@ -199,7 +272,8 @@ machine UdpTransport {
     }
 
     if (!request.broadcast) {
-      send request.destination, eWireDatagram, (bytes = bytes, batched = datagram.batched, mtu = datagram.mtu);
+      RouteTo(request.destination, nodeIndexOf(request.destination),
+        (bytes = bytes, batched = datagram.batched, mtu = datagram.mtu), request.sender);
       return;
     }
 
@@ -208,9 +282,35 @@ machine UdpTransport {
     while (i < sizeof(identifiers)) {
       id = identifiers[i];
       if (id != request.sender) {
-        send nodes[id], eWireDatagram, (bytes = bytes, batched = datagram.batched, mtu = datagram.mtu);
+        RouteTo(nodes[id], id,
+          (bytes = bytes, batched = datagram.batched, mtu = datagram.mtu), request.sender);
       }
       i = i + 1;
     }
+  }
+
+  fun nodeIndexOf(target: machine): int {
+    var identifiers: seq[int];
+    var i: int;
+    identifiers = keys(nodes);
+    i = 0;
+    while (i < sizeof(identifiers)) {
+      if (nodes[identifiers[i]] == target) {
+        return identifiers[i];
+      }
+      i = i + 1;
+    }
+    return -1;
+  }
+
+  fun RouteTo(dest: machine, destId: int, wire: tWireDatagram, origin: int) {
+    if (bufCapacity == 0) {
+      send dest, eWireDatagram, wire;
+      return;
+    }
+    if (!(destId in bufQueues)) {
+      bufQueues[destId] = new BufferQueue((dest = dest, id = destId, capacity = bufCapacity));
+    }
+    send bufQueues[destId], eBufferIn, (wire = wire, origin = origin);
   }
 }

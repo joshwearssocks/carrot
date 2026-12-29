@@ -46,6 +46,11 @@ machine CoreNode {
   var retriesSent: int;
   var retryExhausted: int;
   var retryEvicted: int;
+  // D5/D6: repair pacing budget counter and reliable window slow-start state.
+  var effectiveWindow: int;
+  var periodStartNs: int;
+  var periodRepairs: int;
+  var periodAckBase: int;
   var framesQueued: int;
   var framesAcked: int;
   var expected: map[int, int];
@@ -119,6 +124,10 @@ machine CoreNode {
       retryEvicted = 0;
       framesQueued = 0;
       framesAcked = 0;
+      periodStartNs = 0;
+      periodRepairs = 0;
+      periodAckBase = 0;
+      effectiveWindow = config.retryWindow;
       latencyCount = 0;
       latencySum = 0;
       latencyMin = 0;
@@ -269,6 +278,7 @@ machine CoreNode {
   // (retries, gap reports and holdoffs, discovery rebind, receiver liveness) runs here.
   fun PollNow(timeNs: int) {
     nowNs = timeNs;
+    UpdateRepairWindow(timeNs);
     OnRetryDue(timeNs);
     DeclareTimeoutHoles(timeNs);
     CheckGapReports(timeNs);
@@ -1364,7 +1374,10 @@ machine CoreNode {
     if (RetryEnabled() && config.strategy == RX_STRATEGY && sizeof(retryFrames) >= config.retryWindow) {
       EvictOldestRxRetry();
     }
-    if (RetryEnabled() && config.strategy != RX_STRATEGY && sizeof(retryFrames) >= config.retryWindow) {
+    // D6: reliable admission gates on the slow-start effective window;
+    // non-reliable senders keep the static RETRY_WINDOW (effectiveWindow is
+    // initialized to it).
+    if (RetryEnabled() && config.strategy != RX_STRATEGY && sizeof(retryFrames) >= effectiveWindow) {
       announce eFrameError, (origin = id, reason = 7);
       return;
     }
@@ -1453,6 +1466,48 @@ machine CoreNode {
     return false;
   }
 
+  // D6 (spec 7.5): reliable slow-start clocked by RETRY_PERIOD boundaries.
+  // Growth needs acknowledgement progress and zero retransmissions; any
+  // retransmitted period halves the pipeline depth, floored at the start.
+  fun WindowFloor(): int {
+    var bound: int;
+    bound = config.retryWindow / 4;
+    if (bound < 1) {
+      bound = 1;
+    }
+    return bound;
+  }
+
+  fun RepairBudget(): int {
+    return WindowFloor();
+  }
+
+  fun UpdateRepairWindow(timeNs: int) {
+    if (!config.reliable || !RetryEnabled()) {
+      return;
+    }
+    if (timeNs - periodStartNs < config.retryPeriodUs * 1000) {
+      return;
+    }
+    announce eRepairPeriod, (origin = id, repairs = periodRepairs, budget = RepairBudget());
+    if (periodRepairs > 0) {
+      effectiveWindow = effectiveWindow / 2;
+      if (effectiveWindow < WindowFloor()) {
+        effectiveWindow = WindowFloor();
+      }
+    } else if (framesAcked > periodAckBase) {
+      effectiveWindow = effectiveWindow * 2;
+      if (effectiveWindow > config.retryWindow) {
+        effectiveWindow = config.retryWindow;
+      }
+    }
+    announce eWindowUpdate, (origin = id, effective = effectiveWindow,
+      floorBound = WindowFloor(), cap = config.retryWindow);
+    periodRepairs = 0;
+    periodAckBase = framesAcked;
+    periodStartNs = timeNs;
+  }
+
   fun OnRetryDue(timeNs: int) {
     var sequences: seq[int];
     var i: int;
@@ -1460,15 +1515,35 @@ machine CoreNode {
     var retry: tCarrotFrame;
     var rxOnly: bool;
     var due: bool;
+    var age: int;
+    var j: int;
+    var budgetLeft: int;
+    var requestedDue: bool;
     if (!RetryEnabled()) {
       return;
     }
     rxOnly = config.strategy == RX_STRATEGY;
     sequences = keys(retryFrames);
+    // D5: repair pacing is oldest-first by sequence age, so a budgeted period
+    // always advances the head of the retry ring.
+    i = 1;
+    while (i < sizeof(sequences)) {
+      sequence = sequences[i];
+      age = CarrotSequenceDistance(sequence, nextSequence);
+      j = i - 1;
+      while (j >= 0 && CarrotSequenceDistance(sequences[j], nextSequence) < age) {
+        sequences[j + 1] = sequences[j];
+        j = j - 1;
+      }
+      sequences[j + 1] = sequence;
+      i = i + 1;
+    }
+    budgetLeft = RepairBudget();
     i = 0;
     while (i < sizeof(sequences)) {
       sequence = sequences[i];
       due = false;
+      requestedDue = false;
       // R9: entries still in Queued state are never retry-eligible at any age.
       if (frameSent[sequence]) {
         if (retryRequested[sequence]) {
@@ -1476,14 +1551,18 @@ machine CoreNode {
           // from the floor; every later retry obeys the strict RETRY_PERIOD.
           if (retryCounts[sequence] == 0) {
             due = true;
+            requestedDue = true;
           } else if (timeNs - lastSent[sequence] >= config.retryPeriodUs * 1000) {
             due = true;
+            requestedDue = true;
           }
         } else if (!rxOnly && timeNs - lastSent[sequence] >= config.retryPeriodUs * 1000) {
           due = true;
         }
       }
-      if (due) {
+      // D5: requested (NACK/fast) retransmissions are exempt from the budget;
+      // timeout-driven repairs are limited per period, oldest first.
+      if (due && (requestedDue || budgetLeft > 0)) {
         if (config.reliable || retryCounts[sequence] < config.totalRetries) {
           retry = CarrotMakeRetry(retryFrames[sequence]);
           retryFrames[sequence] = retry;
@@ -1498,6 +1577,10 @@ machine CoreNode {
           retryRequested[sequence] = false;
           SendDataFrames(CarrotSingleton(retry));
           retriesSent = retriesSent + 1;
+          periodRepairs = periodRepairs + 1;
+          if (!requestedDue) {
+            budgetLeft = budgetLeft - 1;
+          }
         } else {
           announce eRetryExhausted, (sender = id, sequence = sequence);
           retryExhausted = retryExhausted + 1;

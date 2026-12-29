@@ -1,4 +1,4 @@
 module CarrotCore = { CoreNode };
-module CarrotUdp = { UdpTransport };
-module CarrotSystem = { CoreNode, UdpTransport };
+module CarrotUdp = { UdpTransport, BufferQueue };
+module CarrotSystem = { CoreNode, UdpTransport, BufferQueue };
 module CarrotMemory = { BufferPool };

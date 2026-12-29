@@ -201,6 +201,19 @@ event eDiscoverySent: tCarrotFrame;
 event eLatencySample: tLatencySample;
 event eExpectDeliveries: int;
 event eExpectReleases: int;
+
+// D5/D6/D7 geometry model (repair pacing, window slow-start, receiver buffer
+// capacity). eBufDrop announces a forced drop burst at the modeled kernel
+// receive buffer; eRepairPeriod summarizes one retry period of timeout-driven
+// repairs; eWindowUpdate announces effective-window transitions.
+event eBufDrop: (dest: int, origin: int);
+event eRepairPeriod: (origin: int, repairs: int, budget: int);
+event eWindowUpdate: (origin: int, effective: int, floorBound: int, cap: int);
+event eSetBuffers: (capacity: int);
+event eBufferIn: (wire: tWireDatagram, origin: int);
+
+event eSetStall: (dest: int, stalled: bool);
+event eDrainBuffers: (dest: int, credit: int);
 event eCodecTrace: tCodecTrace;
 
 // Resolution-model events (SPEC_REVIEW R1-R10).
@@ -546,4 +559,15 @@ fun CarrotDatagramHasData(datagram: tCarrotDatagram): bool {
     i = i + 1;
   }
   return false;
+}
+
+fun CarrotSliceWire(wires: seq[tWireDatagram], offset: int, length: int): seq[tWireDatagram] {
+  var result: seq[tWireDatagram];
+  var i: int;
+  i = 0;
+  while (i < length) {
+    result += (sizeof(result), wires[offset + i]);
+    i = i + 1;
+  }
+  return result;
 }
