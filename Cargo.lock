@@ -91,6 +91,7 @@ name = "carrot-udp"
 version = "0.2.0"
 dependencies = [
  "carrot-core",
+ "libc",
  "socket2",
 ]
 

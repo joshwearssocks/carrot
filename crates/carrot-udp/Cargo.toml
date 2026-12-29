@@ -7,3 +7,4 @@ license.workspace = true
 [dependencies]
 carrot-core = { path = "../carrot-core" }
 socket2 = "0.5"
+libc = "0.2"

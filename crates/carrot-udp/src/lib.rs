@@ -7,6 +7,7 @@ use carrot_core::codec::{decode_datagram_into, encode_datagram_into, encode_fram
 use carrot_core::frame::Frame;
 use carrot_core::transport::{ReceivedDatagram, SourceIdentity, Transport, TransportError};
 use socket2::{Domain, Protocol, Socket, Type};
+use std::os::fd::AsRawFd;
 use std::collections::BTreeMap;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
@@ -525,6 +526,27 @@ impl UdpTransport {
 
     pub fn set_read_timeout(&self, timeout: Option<Duration>) -> Result<(), UdpError> {
         self.socket.set_read_timeout(timeout).map_err(UdpError::Io)
+    }
+
+    /// SO_BUSY_POLL: drain the NIC queue directly inside recv/send calls,
+    /// bypassing interrupt coalescing latency (no root required).
+    pub fn set_busy_poll(&self, duration: Duration) -> Result<(), UdpError> {
+        const SO_BUSY_POLL: libc::c_int = 75;
+        let usecs = libc::c_int::try_from(duration.as_micros().min(u32::MAX as u128 as u128) as u32)
+            .unwrap_or(i32::MAX);
+        let rc = unsafe {
+            libc::setsockopt(
+                self.socket.as_raw_fd(),
+                libc::SOL_SOCKET,
+                SO_BUSY_POLL,
+                &usecs as *const _ as *const libc::c_void,
+                std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+            )
+        };
+        if rc != 0 {
+            return Err(UdpError::Io(io::Error::last_os_error()));
+        }
+        Ok(())
     }
 
     pub fn set_nonblocking(&self, nonblocking: bool) -> Result<(), UdpError> {
