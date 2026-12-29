@@ -223,3 +223,22 @@ quantum), or documented transport guidance (disable adaptive moderation for Carr
 ### Cleanup before PR
 - REMOVE: prof module, histograms, prof_break counters, pacer dump, CARROT_DRAIN_END/TRACE leftovers.
 - KEEP: busy-poll option (harmless, useful), token-bucket pacer, window caps.
+
+## Session 5 final status (all digest-verified, 20 MB zen↔ai / ai↔kube)
+
+| path | session start | session end | TCP ref |
+|---|---|---|---|
+| wired sync, optimal (950 pacer, win120, ack10) | 220 Mbps | **513 Mbps** | 936 |
+| wired sync, pure defaults | 221 | **429** (was ramp-limited; start 300/×2 per 50 ms) | 936 |
+| WiFi sync | 58–63 | 54–64 (unchanged; loss-driven) | ~118 |
+| multicast sync | 83 | 84 | — |
+| bench reliable-hybrid | 360 | 360 | — |
+
+Cleanup done: all profiling/instrumentation removed (bbab484); 18 workspace
+test suites green, clippy clean; pushed to carrot_sync.
+
+Open item (next session, needs root): adaptive-RX-coalescing experiment
+(`ethtool -C adaptive-rx off rx-usecs 1` on ai+zen). If confirmed, document
+transport guidance and/or restructure flow control to pipeline past the
+~140 µs moderation quantum (window ≥ BDP×2 + ACK cadence independent of
+release granularity).
