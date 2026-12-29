@@ -276,3 +276,35 @@ Path forward to 900 Mbps goodput (needs human/spec review, AGENTS.md):
 3. Larger socket buffers via documented sysctl (root) for bulk deployments.
 4. Then window >284 becomes safe and TX stuffing can keep the wire busy
    the way iperf3 does.
+
+## Session 7 — D5/D6/D7 implemented: P-certified geometry, live-validated
+
+P model (commits cdc66b7..1c7bef6, full suite green) + core/sync (736fe9b,
+3b8cd9c). Simulated failure modes: stall-repair pacing, unsafe window>buffer
+geometry (reproduces session-6 drop storm, then healed), safe 1:2 geometry,
+slow-start ramp, late-beyond-window cliff.
+
+Design revisions forced by the simulations (spec-transcribed):
+- Slow-start gates EGRESS, not queue admission (socket-buffer semantics).
+- Effective window starts at the floor (RETRY_WINDOW/4), doubles per clean
+  RETRY_PERIOD, halves on any retransmission period.
+- Per-frame exponential expiry backoff, RETRY_PERIOD x 2^min(k,6); loss-report
+  repairs exempt. Required to make the 1:2 capacity rule stall-safe.
+- Timeout repair budget max(1, RETRY_WINDOW/4) per period, oldest-first.
+
+Live matrix (20 MB, all digest ok, 0 exhausted/evicted):
+| path | config | Mbps |
+|---|---|---|
+| zen→ai wired | D7 defaults | 431 |
+| zen→ai wired | 950 pacer, win120 | 499.6 |
+| ai→zen wired | 950 pacer, win120 | 499.1 |
+| zen→ai wired x2 concurrent | defaults | 316.8 + 314.8 = 632 aggregate |
+| multicast zen→ai | defaults | 315.9 (was 84 pre-D7 window-20 default) |
+| ai→kube WiFi | defaults | 18–40 (WiFi variance, ~1600 retries, digest ok) |
+| kube→ai WiFi | defaults | 111.8 (was 54–59) |
+| loopback | defaults | 346 |
+
+Notes: first "failed" default run was a stale-binary artifact (mixed old/new
+hosts). Backoff-vs-declare interaction on sustained heavy loss paths (WiFi)
+stays digest-safe here; ai RcvbufErrors did not grow during concurrent runs.
+SYNC_EW_TRACE=1 dumps effective-window/unacked transitions (kept, env-gated).
